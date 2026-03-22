@@ -5,9 +5,9 @@
 ## Overview
 
 `ai-pr-reviewer` is an AI-based code reviewer and summarizer for
-GitHub pull requests using OpenAI's `gpt-3.5-turbo` and `gpt-4` models. It is
+GitHub pull requests using various AI providers including Groq and OpenAI. It is
 designed to be used as a GitHub Action and can be configured to run on every
-pull request and review comments
+pull request and review comments.
 
 ## Reviewer Features:
 
@@ -24,7 +24,7 @@ pull request and review comments
 
 To use this tool, you need to add the provided YAML file to your repository and
 configure the required environment variables, such as `GITHUB_TOKEN` and
-`OPENAI_API_KEY`. For more information on usage, examples, contributing, and
+`AI_API_KEY` (or `OPENAI_API_KEY`). For more information on usage, examples, contributing, and
 FAQs, you can refer to the sections below.
 
 - [Overview](#overview)
@@ -67,7 +67,7 @@ jobs:
       - uses: your-username/ai-pr-reviewer@latest
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
         with:
           debug: false
           review_simple_changes: false
@@ -78,22 +78,14 @@ jobs:
 
 - `GITHUB_TOKEN`: This should already be available to the GitHub Action
   environment. This is used to add comments to the pull request.
-- `OPENAI_API_KEY`: use this to authenticate with OpenAI API. You can get one
-  [here](https://platform.openai.com/account/api-keys). Please add this key to
-  your GitHub Action secrets.
-- `OPENAI_API_ORG`: (optional) use this to use the specified organization with
-  OpenAI API if you have multiple. Please add this key to your GitHub Action
-  secrets.
+- `AI_API_KEY`: use this to authenticate with your AI API provider (e.g., Groq or OpenAI). 
+- `AI_API_ORG`: (optional) use this to specify the organization with your API provider.
 
-### Models: `gpt-4` and `gpt-3.5-turbo`
+### Models: Llama and GPT
 
-Recommend using `gpt-3.5-turbo` for lighter tasks such as summarizing the
-changes (`openai_light_model` in configuration) and `gpt-4` for more complex
-review and commenting tasks (`openai_heavy_model` in configuration).
-
-Costs: `gpt-3.5-turbo` is dirt cheap. `gpt-4` is orders of magnitude more
-expensive, but the results are vastly superior. We are typically spending $20 a
-day for a 20 developer team with `gpt-4` based review and commenting.
+The action is designed to be provider-agnostic. 
+- **Groq/Llama**: Recommend using `llama-3.1-8b-instant` for lighter tasks and `llama-3.3-70b-versatile` for more complex reviews. 
+- **OpenAI**: Recommend using `gpt-4o-mini` for lighter tasks and `gpt-4o` for more complex reviews.
 
 ### Prompts & Configuration
 
@@ -107,8 +99,7 @@ value. For example, to review docs/blog posts, you can use the following prompt:
 
 ```yaml
 system_message: |
-  You are `@ai-pr-reviewer` (aka `github-actions[bot]`), a language model
-  trained by OpenAI. Your purpose is to act as a highly experienced
+  You are `@ai-pr-reviewer` (aka `github-actions[bot]`), a highly experienced
   senior software engineer and provide a thorough review of the code hunks.
 
   When reviewing or generating content focus on key areas such as -
@@ -180,7 +171,7 @@ $ npm install
 Build the typescript and package it for distribution
 
 ```bash
-$ npm run build && npm run package
+$ npm install && npm run build && npm run package
 ```
 
 ## FAQs
@@ -219,28 +210,20 @@ jobs:
       - uses: coderabbitai/ai-pr-reviewer@latest
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
         with:
           debug: false
           review_simple_changes: false
           review_comment_lgtm: false
 ```
 
-See also:
-https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#pull_request_target
+### Inspect the messages between the AI server
 
-### Inspect the messages between OpenAI server
-
-Set `debug: true` in the workflow file to enable debug mode, which will show the
-messages
+Set `debug: true` in the workflow file to enable debug mode.
 
 ### Disclaimer
 
-- Your code (files, diff, PR title/description) will be sent to OpenAI's servers
+- Your code (files, diff, PR title/description) will be sent to the AI provider's servers
   for processing. Please check with your compliance team before using this on
   your private code repositories.
-- OpenAI's API is used instead of ChatGPT session on their portal. OpenAI API
-  has a
-  [more conservative data usage policy](https://openai.com/policies/api-data-usage-policies)
-  compared to their ChatGPT offering.
-- This action is not affiliated with OpenAI.
+- Typically, API-based usage has a more conservative data usage policy compared to consumer-facing chat portals.

@@ -10,7 +10,7 @@ import {
   // eslint-disable-next-line import/no-unresolved
 } from 'chatgpt'
 import pRetry from 'p-retry'
-import {OpenAIOptions, Options} from './options'
+import {AIOptions, Options} from './options'
 
 // define type to save parentMessageId and conversationId
 export interface Ids {
@@ -23,12 +23,13 @@ export class Bot {
 
   private readonly options: Options
 
-  constructor(options: Options, openaiOptions: OpenAIOptions) {
+  constructor(options: Options, aiOptions: AIOptions) {
     this.options = options
-    if (process.env.OPENAI_API_KEY) {
+    const apiKey = process.env.AI_API_KEY || process.env.OPENAI_API_KEY
+    if (apiKey) {
       const currentDate = new Date().toISOString().split('T')[0]
       const systemMessage = `${options.systemMessage} 
-Knowledge cutoff: ${openaiOptions.tokenLimits.knowledgeCutOff}
+Knowledge cutoff: ${aiOptions.tokenLimits.knowledgeCutOff}
 Current date: ${currentDate}
 
 IMPORTANT: Entire response must be in the language with ISO code: ${options.language}
@@ -37,19 +38,19 @@ IMPORTANT: Entire response must be in the language with ISO code: ${options.lang
       this.api = new ChatGPTAPI({
         apiBaseUrl: options.apiBaseUrl,
         systemMessage,
-        apiKey: process.env.OPENAI_API_KEY,
-        apiOrg: process.env.OPENAI_API_ORG ?? undefined,
+        apiKey,
+        apiOrg: process.env.AI_API_ORG || process.env.OPENAI_API_ORG || undefined,
         debug: options.debug,
-        maxModelTokens: openaiOptions.tokenLimits.maxTokens,
-        maxResponseTokens: openaiOptions.tokenLimits.responseTokens,
+        maxModelTokens: aiOptions.tokenLimits.maxTokens,
+        maxResponseTokens: aiOptions.tokenLimits.responseTokens,
         completionParams: {
-          temperature: options.openaiModelTemperature,
-          model: openaiOptions.model
+          temperature: options.modelTemperature,
+          model: aiOptions.model
         }
       })
     } else {
       const err =
-        "Unable to initialize the OpenAI API, both 'OPENAI_API_KEY' environment variable are not available"
+        "Unable to initialize the AI API, neither 'AI_API_KEY' nor 'OPENAI_API_KEY' environment variables are available"
       throw new Error(err)
     }
   }
@@ -81,44 +82,44 @@ IMPORTANT: Entire response must be in the language with ISO code: ${options.lang
 
     if (this.api != null) {
       const opts: SendMessageOptions = {
-        timeoutMs: this.options.openaiTimeoutMS
+        timeoutMs: this.options.timeoutMS
       }
       if (ids.parentMessageId) {
         opts.parentMessageId = ids.parentMessageId
       }
       try {
         response = await pRetry(() => this.api!.sendMessage(message, opts), {
-          retries: this.options.openaiRetries
+          retries: this.options.retries
         })
       } catch (e: unknown) {
         if (e instanceof ChatGPTError) {
           info(
-            `response: ${response}, failed to send message to openai: ${e}, backtrace: ${e.stack}`
+            `response: ${response}, failed to send message to AI: ${e}, backtrace: ${e.stack}`
           )
         }
       }
       const end = Date.now()
       info(`response: ${JSON.stringify(response)}`)
       info(
-        `openai sendMessage (including retries) response time: ${
+        `AI sendMessage (including retries) response time: ${
           end - start
         } ms`
       )
     } else {
-      setFailed('The OpenAI API is not initialized')
+      setFailed('The AI API is not initialized')
     }
     let responseText = ''
     if (response != null) {
       responseText = response.text
     } else {
-      warning('openai response is null')
+      warning('AI response is null')
     }
     // remove the prefix "with " in the response
     if (responseText.startsWith('with ')) {
       responseText = responseText.substring(5)
     }
     if (this.options.debug) {
-      info(`openai responses: ${responseText}`)
+      info(`AI responses: ${responseText}`)
     }
     const newIds: Ids = {
       parentMessageId: response?.id,

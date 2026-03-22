@@ -11,12 +11,12 @@ export class Options {
   reviewCommentLGTM: boolean
   pathFilters: PathFilter
   systemMessage: string
-  openaiLightModel: string
-  openaiHeavyModel: string
-  openaiModelTemperature: number
-  openaiRetries: number
-  openaiTimeoutMS: number
-  openaiConcurrencyLimit: number
+  lightModel: string
+  heavyModel: string
+  modelTemperature: number
+  retries: number
+  timeoutMS: number
+  concurrencyLimit: number
   githubConcurrencyLimit: number
   lightTokenLimits: TokenLimits
   heavyTokenLimits: TokenLimits
@@ -33,12 +33,12 @@ export class Options {
     reviewCommentLGTM = false,
     pathFilters: string[] | null = null,
     systemMessage = '',
-    openaiLightModel = 'gpt-3.5-turbo',
-    openaiHeavyModel = 'gpt-3.5-turbo',
-    openaiModelTemperature = '0.0',
-    openaiRetries = '3',
-    openaiTimeoutMS = '120000',
-    openaiConcurrencyLimit = '6',
+    lightModel = 'gpt-3.5-turbo',
+    heavyModel = 'gpt-3.5-turbo',
+    modelTemperature = '0.0',
+    retries = '3',
+    timeoutMS = '120000',
+    concurrencyLimit = '6',
     githubConcurrencyLimit = '6',
     apiBaseUrl = 'https://api.openai.com/v1',
     language = 'en-US',
@@ -52,18 +52,35 @@ export class Options {
     this.reviewCommentLGTM = reviewCommentLGTM
     this.pathFilters = new PathFilter(pathFilters)
     this.systemMessage = systemMessage
-    this.openaiLightModel = openaiLightModel
-    this.openaiHeavyModel = openaiHeavyModel
-    this.openaiModelTemperature = parseFloat(openaiModelTemperature)
-    this.openaiRetries = parseInt(openaiRetries)
-    this.openaiTimeoutMS = parseInt(openaiTimeoutMS)
-    this.openaiConcurrencyLimit = parseInt(openaiConcurrencyLimit)
+    this.lightModel = lightModel
+    this.heavyModel = heavyModel
+    this.modelTemperature = parseFloat(modelTemperature)
+    this.retries = parseInt(retries)
+    this.timeoutMS = parseInt(timeoutMS)
+    this.concurrencyLimit = parseInt(concurrencyLimit)
     this.githubConcurrencyLimit = parseInt(githubConcurrencyLimit)
-    this.lightTokenLimits = new TokenLimits(openaiLightModel)
-    this.heavyTokenLimits = new TokenLimits(openaiHeavyModel)
     this.apiBaseUrl = apiBaseUrl
     this.language = language
     this.createRemedyPR = createRemedyPR
+
+    // detect Groq and set defaults if still using OpenAI defaults
+    if (this.apiBaseUrl.includes('groq.com')) {
+      if (
+        this.lightModel === 'gpt-3.5-turbo' ||
+        this.lightModel === 'gpt-4o-mini'
+      ) {
+        this.lightModel = 'llama-3.1-8b-instant'
+      }
+      if (
+        this.heavyModel === 'gpt-3.5-turbo' ||
+        this.heavyModel === 'gpt-4o'
+      ) {
+        this.heavyModel = 'llama-3.3-70b-versatile'
+      }
+    }
+
+    this.lightTokenLimits = new TokenLimits(this.lightModel)
+    this.heavyTokenLimits = new TokenLimits(this.heavyModel)
   }
 
   // print all options using core.info
@@ -76,12 +93,12 @@ export class Options {
     info(`review_comment_lgtm: ${this.reviewCommentLGTM}`)
     info(`path_filters: ${this.pathFilters}`)
     info(`system_message: ${this.systemMessage}`)
-    info(`openai_light_model: ${this.openaiLightModel}`)
-    info(`openai_heavy_model: ${this.openaiHeavyModel}`)
-    info(`openai_model_temperature: ${this.openaiModelTemperature}`)
-    info(`openai_retries: ${this.openaiRetries}`)
-    info(`openai_timeout_ms: ${this.openaiTimeoutMS}`)
-    info(`openai_concurrency_limit: ${this.openaiConcurrencyLimit}`)
+    info(`light_model: ${this.lightModel}`)
+    info(`heavy_model: ${this.heavyModel}`)
+    info(`model_temperature: ${this.modelTemperature}`)
+    info(`retries: ${this.retries}`)
+    info(`timeout_ms: ${this.timeoutMS}`)
+    info(`concurrency_limit: ${this.concurrencyLimit}`)
     info(`github_concurrency_limit: ${this.githubConcurrencyLimit}`)
     info(`summary_token_limits: ${this.lightTokenLimits.string()}`)
     info(`review_token_limits: ${this.heavyTokenLimits.string()}`)
@@ -142,7 +159,7 @@ export class PathFilter {
   }
 }
 
-export class OpenAIOptions {
+export class AIOptions {
   model: string
   tokenLimits: TokenLimits
 

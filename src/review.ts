@@ -43,7 +43,7 @@ export const codeReview = async (
     info(`Failed to initialize tree-sitter: ${e}`)
   }
 
-  const openaiConcurrencyLimit = pLimit(options.openaiConcurrencyLimit)
+  const aiConcurrencyLimit = pLimit(options.concurrencyLimit)
   const githubConcurrencyLimit = pLimit(options.githubConcurrencyLimit)
 
   if (
@@ -375,8 +375,8 @@ ${
       const [summarizeResp] = await lightBot.chat(summarizePrompt, {})
 
       if (summarizeResp === '') {
-        info('summarize: nothing obtained from openai')
-        summariesFailed.push(`${filename} (nothing obtained from openai)`)
+        info('summarize: nothing obtained from AI')
+        summariesFailed.push(`${filename} (nothing obtained from AI)`)
         return null
       } else {
         if (options.reviewSimpleChanges === false) {
@@ -399,8 +399,8 @@ ${
         return [filename, summarizeResp, true]
       }
     } catch (e: any) {
-      warning(`summarize: error from openai: ${e as string}`)
-      summariesFailed.push(`${filename} (error from openai: ${e as string})})`)
+      warning(`summarize: error from AI: ${e as string}`)
+      summariesFailed.push(`${filename} (error from AI: ${e as string})})`)
       return null
     }
   }
@@ -410,7 +410,7 @@ ${
   for (const [filename, fileContent, fileDiff] of filesAndChanges) {
     if (options.maxFiles <= 0 || summaryPromises.length < options.maxFiles) {
       summaryPromises.push(
-        openaiConcurrencyLimit(
+        aiConcurrencyLimit(
           async () => await doSummary(filename, fileContent, fileDiff)
         )
       )
@@ -440,7 +440,7 @@ ${filename}: ${summary}
         {}
       )
       if (summarizeResp === '') {
-        warning('summarize: nothing obtained from openai')
+        warning('summarize: nothing obtained from AI')
       } else {
         inputs.rawSummary = summarizeResp
       }
@@ -457,7 +457,7 @@ ${filename}: ${summary}
     {}
   )
   if (summarizeFinalResponse === '') {
-    info('summarize: nothing obtained from openai')
+    info('summarize: nothing obtained from AI')
   }
 
   if (options.disableReleaseNotes === false) {
@@ -467,7 +467,7 @@ ${filename}: ${summary}
       {}
     )
     if (releaseNotesResponse === '') {
-      info('release notes: nothing obtained from openai')
+      info('release notes: nothing obtained from AI')
     } else {
       let message = '### Summary by AI PR Reviewer\n\n'
       message += releaseNotesResponse
@@ -704,7 +704,7 @@ ${commentChain}
             {}
           )
           if (response === '') {
-            info('review: nothing obtained from openai')
+            info('review: nothing obtained from AI')
             reviewsFailed.push(`${filename} (no response)`)
             return
           }
@@ -807,7 +807,7 @@ ${commentChain}
     for (const [filename, fileContent, , patches] of filesAndChangesReview) {
       if (options.maxFiles <= 0 || reviewPromises.length < options.maxFiles) {
         reviewPromises.push(
-          openaiConcurrencyLimit(async () => {
+          aiConcurrencyLimit(async () => {
             await doReview(
               filename,
               fileContent,

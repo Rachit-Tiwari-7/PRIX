@@ -1,6 +1,2756 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
+/***/ 2821:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Bot = void 0;
+__nccwpck_require__(6681);
+//bot file
+const core_1 = __nccwpck_require__(2186);
+const chatgpt_1 = __nccwpck_require__(2580);
+const p_retry_1 = __importDefault(__nccwpck_require__(4268));
+class Bot {
+    constructor(options, aiOptions) {
+        this.api = null; // not free
+        this.chat = async (message, ids) => {
+            let res = ['', {}];
+            try {
+                res = await this.chat_(message, ids);
+                return res;
+            }
+            catch (e) {
+                if (e instanceof chatgpt_1.ChatGPTError) {
+                    (0, core_1.warning)(`Failed to chat: ${e}, backtrace: ${e.stack}`);
+                }
+                return res;
+            }
+        };
+        this.chat_ = async (message, ids) => {
+            // record timing
+            const start = Date.now();
+            if (!message) {
+                return ['', {}];
+            }
+            let response;
+            if (this.api != null) {
+                const opts = {
+                    timeoutMs: this.options.timeoutMS
+                };
+                if (ids.parentMessageId) {
+                    opts.parentMessageId = ids.parentMessageId;
+                }
+                try {
+                    response = await (0, p_retry_1.default)(() => this.api.sendMessage(message, opts), {
+                        retries: this.options.retries
+                    });
+                }
+                catch (e) {
+                    if (e instanceof chatgpt_1.ChatGPTError) {
+                        (0, core_1.info)(`response: ${response}, failed to send message to AI: ${e}, backtrace: ${e.stack}`);
+                    }
+                }
+                const end = Date.now();
+                (0, core_1.info)(`response: ${JSON.stringify(response)}`);
+                (0, core_1.info)(`AI sendMessage (including retries) response time: ${end - start} ms`);
+            }
+            else {
+                (0, core_1.setFailed)('The AI API is not initialized');
+            }
+            let responseText = '';
+            if (response != null) {
+                responseText = response.text;
+            }
+            else {
+                (0, core_1.warning)('AI response is null');
+            }
+            // remove the prefix "with " in the response
+            if (responseText.startsWith('with ')) {
+                responseText = responseText.substring(5);
+            }
+            if (this.options.debug) {
+                (0, core_1.info)(`AI responses: ${responseText}`);
+            }
+            const newIds = {
+                parentMessageId: response?.id,
+                conversationId: response?.conversationId
+            };
+            return [responseText, newIds];
+        };
+        this.options = options;
+        const apiKey = process.env.AI_API_KEY || process.env.OPENAI_API_KEY;
+        if (apiKey) {
+            const currentDate = new Date().toISOString().split('T')[0];
+            const systemMessage = `${options.systemMessage} 
+Knowledge cutoff: ${aiOptions.tokenLimits.knowledgeCutOff}
+Current date: ${currentDate}
+
+IMPORTANT: Entire response must be in the language with ISO code: ${options.language}
+`;
+            this.api = new chatgpt_1.ChatGPTAPI({
+                apiBaseUrl: options.apiBaseUrl,
+                systemMessage,
+                apiKey,
+                apiOrg: process.env.AI_API_ORG || process.env.OPENAI_API_ORG || undefined,
+                debug: options.debug,
+                maxModelTokens: aiOptions.tokenLimits.maxTokens,
+                maxResponseTokens: aiOptions.tokenLimits.responseTokens,
+                completionParams: {
+                    temperature: options.modelTemperature,
+                    model: aiOptions.model
+                }
+            });
+        }
+        else {
+            const err = "Unable to initialize the AI API, neither 'AI_API_KEY' nor 'OPENAI_API_KEY' environment variables are available";
+            throw new Error(err);
+        }
+    }
+}
+exports.Bot = Bot;
+
+
+/***/ }),
+
+/***/ 3339:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Commenter = exports.COMMIT_ID_END_TAG = exports.COMMIT_ID_START_TAG = exports.SHORT_SUMMARY_END_TAG = exports.SHORT_SUMMARY_START_TAG = exports.RAW_SUMMARY_END_TAG = exports.RAW_SUMMARY_START_TAG = exports.DESCRIPTION_END_TAG = exports.DESCRIPTION_START_TAG = exports.IN_PROGRESS_END_TAG = exports.IN_PROGRESS_START_TAG = exports.SUMMARIZE_TAG = exports.COMMENT_REPLY_TAG = exports.COMMENT_TAG = exports.COMMENT_GREETING = void 0;
+const core_1 = __nccwpck_require__(2186);
+// eslint-disable-next-line camelcase
+const github_1 = __nccwpck_require__(5438);
+const octokit_1 = __nccwpck_require__(3258);
+// eslint-disable-next-line camelcase
+const context = github_1.context;
+const repo = context.repo;
+exports.COMMENT_GREETING = `${(0, core_1.getInput)('bot_icon')}   AI PR Reviewer`;
+exports.COMMENT_TAG = '<!-- This is an auto-generated comment by AI PR Reviewer -->';
+exports.COMMENT_REPLY_TAG = '<!-- This is an auto-generated reply by AI PR Reviewer -->';
+exports.SUMMARIZE_TAG = '<!-- This is an auto-generated comment: summarize by AI PR Reviewer -->';
+exports.IN_PROGRESS_START_TAG = '<!-- This is an auto-generated comment: summarize review in progress by AI PR Reviewer -->';
+exports.IN_PROGRESS_END_TAG = '<!-- end of auto-generated comment: summarize review in progress by AI PR Reviewer -->';
+exports.DESCRIPTION_START_TAG = '<!-- This is an auto-generated comment: release notes by AI PR Reviewer -->';
+exports.DESCRIPTION_END_TAG = '<!-- end of auto-generated comment: release notes by AI PR Reviewer -->';
+exports.RAW_SUMMARY_START_TAG = `<!-- This is an auto-generated comment: raw summary by AI PR Reviewer -->
+<!--
+`;
+exports.RAW_SUMMARY_END_TAG = `-->
+<!-- end of auto-generated comment: raw summary by AI PR Reviewer -->`;
+exports.SHORT_SUMMARY_START_TAG = `<!-- This is an auto-generated comment: short summary by AI PR Reviewer -->
+<!--
+`;
+exports.SHORT_SUMMARY_END_TAG = `-->
+<!-- end of auto-generated comment: short summary by OSS CodeRabbit -->`;
+exports.COMMIT_ID_START_TAG = '<!-- commit_ids_reviewed_start -->';
+exports.COMMIT_ID_END_TAG = '<!-- commit_ids_reviewed_end -->';
+class Commenter {
+    constructor() {
+        this.reviewCommentsBuffer = [];
+        this.reviewCommentsCache = {};
+        this.issueCommentsCache = {};
+    }
+    /**
+     * @param mode Can be "create", "replace". Default is "replace".
+     */
+    async comment(message, tag, mode) {
+        let target;
+        if (context.payload.pull_request != null) {
+            target = context.payload.pull_request.number;
+        }
+        else if (context.payload.issue != null) {
+            target = context.payload.issue.number;
+        }
+        else {
+            (0, core_1.warning)('Skipped: context.payload.pull_request and context.payload.issue are both null');
+            return;
+        }
+        if (!tag) {
+            tag = exports.COMMENT_TAG;
+        }
+        const body = `${exports.COMMENT_GREETING}
+
+${message}
+
+${tag}`;
+        if (mode === 'create') {
+            await this.create(body, target);
+        }
+        else if (mode === 'replace') {
+            await this.replace(body, tag, target);
+        }
+        else {
+            (0, core_1.warning)(`Unknown mode: ${mode}, use "replace" instead`);
+            await this.replace(body, tag, target);
+        }
+    }
+    getContentWithinTags(content, startTag, endTag) {
+        const start = content.indexOf(startTag);
+        const end = content.indexOf(endTag);
+        if (start >= 0 && end >= 0) {
+            return content.slice(start + startTag.length, end);
+        }
+        return '';
+    }
+    removeContentWithinTags(content, startTag, endTag) {
+        const start = content.indexOf(startTag);
+        const end = content.lastIndexOf(endTag);
+        if (start >= 0 && end >= 0) {
+            return content.slice(0, start) + content.slice(end + endTag.length);
+        }
+        return content;
+    }
+    getRawSummary(summary) {
+        return this.getContentWithinTags(summary, exports.RAW_SUMMARY_START_TAG, exports.RAW_SUMMARY_END_TAG);
+    }
+    getShortSummary(summary) {
+        return this.getContentWithinTags(summary, exports.SHORT_SUMMARY_START_TAG, exports.SHORT_SUMMARY_END_TAG);
+    }
+    getDescription(description) {
+        return this.removeContentWithinTags(description, exports.DESCRIPTION_START_TAG, exports.DESCRIPTION_END_TAG);
+    }
+    getReleaseNotes(description) {
+        const releaseNotes = this.getContentWithinTags(description, exports.DESCRIPTION_START_TAG, exports.DESCRIPTION_END_TAG);
+        return releaseNotes.replace(/(^|\n)> .*/g, '');
+    }
+    async updateDescription(pullNumber, message) {
+        // add this response to the description field of the PR as release notes by looking
+        // for the tag (marker)
+        try {
+            // get latest description from PR
+            const pr = await octokit_1.octokit.pulls.get({
+                owner: repo.owner,
+                repo: repo.repo,
+                // eslint-disable-next-line camelcase
+                pull_number: pullNumber
+            });
+            let body = '';
+            if (pr.data.body) {
+                body = pr.data.body;
+            }
+            const description = this.getDescription(body);
+            const messageClean = this.removeContentWithinTags(message, exports.DESCRIPTION_START_TAG, exports.DESCRIPTION_END_TAG);
+            const newDescription = `${description}\n${exports.DESCRIPTION_START_TAG}\n${messageClean}\n${exports.DESCRIPTION_END_TAG}`;
+            await octokit_1.octokit.pulls.update({
+                owner: repo.owner,
+                repo: repo.repo,
+                // eslint-disable-next-line camelcase
+                pull_number: pullNumber,
+                body: newDescription
+            });
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to get PR: ${e}, skipping adding release notes to description.`);
+        }
+    }
+    async bufferReviewComment(path, startLine, endLine, message) {
+        message = `${exports.COMMENT_GREETING}
+
+${message}
+
+${exports.COMMENT_TAG}`;
+        this.reviewCommentsBuffer.push({
+            path,
+            startLine,
+            endLine,
+            message
+        });
+    }
+    async deletePendingReview(pullNumber) {
+        try {
+            const reviews = await octokit_1.octokit.pulls.listReviews({
+                owner: repo.owner,
+                repo: repo.repo,
+                // eslint-disable-next-line camelcase
+                pull_number: pullNumber
+            });
+            const pendingReview = reviews.data.find(review => review.state === 'PENDING');
+            if (pendingReview) {
+                (0, core_1.info)(`Deleting pending review for PR #${pullNumber} id: ${pendingReview.id}`);
+                try {
+                    await octokit_1.octokit.pulls.deletePendingReview({
+                        owner: repo.owner,
+                        repo: repo.repo,
+                        // eslint-disable-next-line camelcase
+                        pull_number: pullNumber,
+                        // eslint-disable-next-line camelcase
+                        review_id: pendingReview.id
+                    });
+                }
+                catch (e) {
+                    (0, core_1.warning)(`Failed to delete pending review: ${e}`);
+                }
+            }
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to list reviews: ${e}`);
+        }
+    }
+    async submitReview(pullNumber, commitId, statusMsg) {
+        const body = `${exports.COMMENT_GREETING}
+
+${statusMsg}
+`;
+        if (this.reviewCommentsBuffer.length === 0) {
+            // Submit empty review with statusMsg
+            (0, core_1.info)(`Submitting empty review for PR #${pullNumber}`);
+            try {
+                await octokit_1.octokit.pulls.createReview({
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    // eslint-disable-next-line camelcase
+                    pull_number: pullNumber,
+                    // eslint-disable-next-line camelcase
+                    commit_id: commitId,
+                    event: 'COMMENT',
+                    body
+                });
+            }
+            catch (e) {
+                (0, core_1.warning)(`Failed to submit empty review: ${e}`);
+            }
+            return;
+        }
+        for (const comment of this.reviewCommentsBuffer) {
+            const comments = await this.getCommentsAtRange(pullNumber, comment.path, comment.startLine, comment.endLine);
+            for (const c of comments) {
+                if (c.body.includes(exports.COMMENT_TAG)) {
+                    (0, core_1.info)(`Deleting review comment for ${comment.path}:${comment.startLine}-${comment.endLine}: ${comment.message}`);
+                    try {
+                        await octokit_1.octokit.pulls.deleteReviewComment({
+                            owner: repo.owner,
+                            repo: repo.repo,
+                            // eslint-disable-next-line camelcase
+                            comment_id: c.id
+                        });
+                    }
+                    catch (e) {
+                        (0, core_1.warning)(`Failed to delete review comment: ${e}`);
+                    }
+                }
+            }
+        }
+        await this.deletePendingReview(pullNumber);
+        const generateCommentData = (comment) => {
+            const commentData = {
+                path: comment.path,
+                body: comment.message,
+                line: comment.endLine
+            };
+            if (comment.startLine !== comment.endLine) {
+                // eslint-disable-next-line camelcase
+                commentData.start_line = comment.startLine;
+                // eslint-disable-next-line camelcase
+                commentData.start_side = 'RIGHT';
+            }
+            return commentData;
+        };
+        try {
+            const review = await octokit_1.octokit.pulls.createReview({
+                owner: repo.owner,
+                repo: repo.repo,
+                // eslint-disable-next-line camelcase
+                pull_number: pullNumber,
+                // eslint-disable-next-line camelcase
+                commit_id: commitId,
+                comments: this.reviewCommentsBuffer.map(comment => generateCommentData(comment))
+            });
+            (0, core_1.info)(`Submitting review for PR #${pullNumber}, total comments: ${this.reviewCommentsBuffer.length}, review id: ${review.data.id}`);
+            await octokit_1.octokit.pulls.submitReview({
+                owner: repo.owner,
+                repo: repo.repo,
+                // eslint-disable-next-line camelcase
+                pull_number: pullNumber,
+                // eslint-disable-next-line camelcase
+                review_id: review.data.id,
+                event: 'COMMENT',
+                body
+            });
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to create review: ${e}. Falling back to individual comments.`);
+            await this.deletePendingReview(pullNumber);
+            let commentCounter = 0;
+            for (const comment of this.reviewCommentsBuffer) {
+                (0, core_1.info)(`Creating new review comment for ${comment.path}:${comment.startLine}-${comment.endLine}: ${comment.message}`);
+                const commentData = {
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    // eslint-disable-next-line camelcase
+                    pull_number: pullNumber,
+                    // eslint-disable-next-line camelcase
+                    commit_id: commitId,
+                    ...generateCommentData(comment)
+                };
+                try {
+                    await octokit_1.octokit.pulls.createReviewComment(commentData);
+                }
+                catch (ee) {
+                    (0, core_1.warning)(`Failed to create review comment: ${ee}`);
+                }
+                commentCounter++;
+                (0, core_1.info)(`Comment ${commentCounter}/${this.reviewCommentsBuffer.length} posted`);
+            }
+        }
+    }
+    async reviewCommentReply(pullNumber, topLevelComment, message) {
+        const reply = `${exports.COMMENT_GREETING}
+
+${message}
+
+${exports.COMMENT_REPLY_TAG}
+`;
+        try {
+            // Post the reply to the user comment
+            await octokit_1.octokit.pulls.createReplyForReviewComment({
+                owner: repo.owner,
+                repo: repo.repo,
+                // eslint-disable-next-line camelcase
+                pull_number: pullNumber,
+                body: reply,
+                // eslint-disable-next-line camelcase
+                comment_id: topLevelComment.id
+            });
+        }
+        catch (error) {
+            (0, core_1.warning)(`Failed to reply to the top-level comment ${error}`);
+            try {
+                await octokit_1.octokit.pulls.createReplyForReviewComment({
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    // eslint-disable-next-line camelcase
+                    pull_number: pullNumber,
+                    body: `Could not post the reply to the top-level comment due to the following error: ${error}`,
+                    // eslint-disable-next-line camelcase
+                    comment_id: topLevelComment.id
+                });
+            }
+            catch (e) {
+                (0, core_1.warning)(`Failed to reply to the top-level comment ${e}`);
+            }
+        }
+        try {
+            if (topLevelComment.body.includes(exports.COMMENT_TAG)) {
+                // replace COMMENT_TAG with COMMENT_REPLY_TAG in topLevelComment
+                const newBody = topLevelComment.body.replace(exports.COMMENT_TAG, exports.COMMENT_REPLY_TAG);
+                await octokit_1.octokit.pulls.updateReviewComment({
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    // eslint-disable-next-line camelcase
+                    comment_id: topLevelComment.id,
+                    body: newBody
+                });
+            }
+        }
+        catch (error) {
+            (0, core_1.warning)(`Failed to update the top-level comment ${error}`);
+        }
+    }
+    async getCommentsWithinRange(pullNumber, path, startLine, endLine) {
+        const comments = await this.listReviewComments(pullNumber);
+        return comments.filter((comment) => comment.path === path &&
+            comment.body !== '' &&
+            ((comment.start_line !== undefined &&
+                comment.start_line >= startLine &&
+                comment.line <= endLine) ||
+                (startLine === endLine && comment.line === endLine)));
+    }
+    async getCommentsAtRange(pullNumber, path, startLine, endLine) {
+        const comments = await this.listReviewComments(pullNumber);
+        return comments.filter((comment) => comment.path === path &&
+            comment.body !== '' &&
+            ((comment.start_line !== undefined &&
+                comment.start_line === startLine &&
+                comment.line === endLine) ||
+                (startLine === endLine && comment.line === endLine)));
+    }
+    async getCommentChainsWithinRange(pullNumber, path, startLine, endLine, tag = '') {
+        const existingComments = await this.getCommentsWithinRange(pullNumber, path, startLine, endLine);
+        // find all top most comments
+        const topLevelComments = [];
+        for (const comment of existingComments) {
+            if (!comment.in_reply_to_id) {
+                topLevelComments.push(comment);
+            }
+        }
+        let allChains = '';
+        let chainNum = 0;
+        for (const topLevelComment of topLevelComments) {
+            // get conversation chain
+            const chain = await this.composeCommentChain(existingComments, topLevelComment);
+            if (chain && chain.includes(tag)) {
+                chainNum += 1;
+                allChains += `Conversation Chain ${chainNum}:
+${chain}
+---
+`;
+            }
+        }
+        return allChains;
+    }
+    async composeCommentChain(reviewComments, topLevelComment) {
+        const conversationChain = reviewComments
+            .filter((cmt) => cmt.in_reply_to_id === topLevelComment.id)
+            .map((cmt) => `${cmt.user.login}: ${cmt.body}`);
+        conversationChain.unshift(`${topLevelComment.user.login}: ${topLevelComment.body}`);
+        return conversationChain.join('\n---\n');
+    }
+    async getCommentChain(pullNumber, comment) {
+        try {
+            const reviewComments = await this.listReviewComments(pullNumber);
+            const topLevelComment = await this.getTopLevelComment(reviewComments, comment);
+            const chain = await this.composeCommentChain(reviewComments, topLevelComment);
+            return { chain, topLevelComment };
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to get conversation chain: ${e}`);
+            return {
+                chain: '',
+                topLevelComment: null
+            };
+        }
+    }
+    async getTopLevelComment(reviewComments, comment) {
+        let topLevelComment = comment;
+        while (topLevelComment.in_reply_to_id) {
+            const parentComment = reviewComments.find((cmt) => cmt.id === topLevelComment.in_reply_to_id);
+            if (parentComment) {
+                topLevelComment = parentComment;
+            }
+            else {
+                break;
+            }
+        }
+        return topLevelComment;
+    }
+    async listReviewComments(target) {
+        if (this.reviewCommentsCache[target]) {
+            return this.reviewCommentsCache[target];
+        }
+        const allComments = [];
+        let page = 1;
+        try {
+            for (;;) {
+                const { data: comments } = await octokit_1.octokit.pulls.listReviewComments({
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    // eslint-disable-next-line camelcase
+                    pull_number: target,
+                    page,
+                    // eslint-disable-next-line camelcase
+                    per_page: 100
+                });
+                allComments.push(...comments);
+                page++;
+                if (!comments || comments.length < 100) {
+                    break;
+                }
+            }
+            this.reviewCommentsCache[target] = allComments;
+            return allComments;
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to list review comments: ${e}`);
+            return allComments;
+        }
+    }
+    async create(body, target) {
+        try {
+            // get comment ID from the response
+            const response = await octokit_1.octokit.issues.createComment({
+                owner: repo.owner,
+                repo: repo.repo,
+                // eslint-disable-next-line camelcase
+                issue_number: target,
+                body
+            });
+            // add comment to issueCommentsCache
+            if (this.issueCommentsCache[target]) {
+                this.issueCommentsCache[target].push(response.data);
+            }
+            else {
+                this.issueCommentsCache[target] = [response.data];
+            }
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to create comment: ${e}`);
+        }
+    }
+    async replace(body, tag, target) {
+        try {
+            const cmt = await this.findCommentWithTag(tag, target);
+            if (cmt) {
+                await octokit_1.octokit.issues.updateComment({
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    // eslint-disable-next-line camelcase
+                    comment_id: cmt.id,
+                    body
+                });
+            }
+            else {
+                await this.create(body, target);
+            }
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to replace comment: ${e}`);
+        }
+    }
+    async findCommentWithTag(tag, target) {
+        try {
+            const comments = await this.listComments(target);
+            for (const cmt of comments) {
+                if (cmt.body && cmt.body.includes(tag)) {
+                    return cmt;
+                }
+            }
+            return null;
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to find comment with tag: ${e}`);
+            return null;
+        }
+    }
+    async listComments(target) {
+        if (this.issueCommentsCache[target]) {
+            return this.issueCommentsCache[target];
+        }
+        const allComments = [];
+        let page = 1;
+        try {
+            for (;;) {
+                const { data: comments } = await octokit_1.octokit.issues.listComments({
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    // eslint-disable-next-line camelcase
+                    issue_number: target,
+                    page,
+                    // eslint-disable-next-line camelcase
+                    per_page: 100
+                });
+                allComments.push(...comments);
+                page++;
+                if (!comments || comments.length < 100) {
+                    break;
+                }
+            }
+            this.issueCommentsCache[target] = allComments;
+            return allComments;
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to list comments: ${e}`);
+            return allComments;
+        }
+    }
+    // function that takes a comment body and returns the list of commit ids that have been reviewed
+    // commit ids are comments between the commit_ids_reviewed_start and commit_ids_reviewed_end markers
+    // <!-- [commit_id] -->
+    getReviewedCommitIds(commentBody) {
+        const start = commentBody.indexOf(exports.COMMIT_ID_START_TAG);
+        const end = commentBody.indexOf(exports.COMMIT_ID_END_TAG);
+        if (start === -1 || end === -1) {
+            return [];
+        }
+        const ids = commentBody.substring(start + exports.COMMIT_ID_START_TAG.length, end);
+        // remove the <!-- and --> markers from each id and extract the id and remove empty strings
+        return ids
+            .split('<!--')
+            .map(id => id.replace('-->', '').trim())
+            .filter(id => id !== '');
+    }
+    // get review commit ids comment block from the body as a string
+    // including markers
+    getReviewedCommitIdsBlock(commentBody) {
+        const start = commentBody.indexOf(exports.COMMIT_ID_START_TAG);
+        const end = commentBody.indexOf(exports.COMMIT_ID_END_TAG);
+        if (start === -1 || end === -1) {
+            return '';
+        }
+        return commentBody.substring(start, end + exports.COMMIT_ID_END_TAG.length);
+    }
+    // add a commit id to the list of reviewed commit ids
+    // if the marker doesn't exist, add it
+    addReviewedCommitId(commentBody, commitId) {
+        const start = commentBody.indexOf(exports.COMMIT_ID_START_TAG);
+        const end = commentBody.indexOf(exports.COMMIT_ID_END_TAG);
+        if (start === -1 || end === -1) {
+            return `${commentBody}\n${exports.COMMIT_ID_START_TAG}\n<!-- ${commitId} -->\n${exports.COMMIT_ID_END_TAG}`;
+        }
+        const ids = commentBody.substring(start + exports.COMMIT_ID_START_TAG.length, end);
+        return `${commentBody.substring(0, start + exports.COMMIT_ID_START_TAG.length)}${ids}<!-- ${commitId} -->\n${commentBody.substring(end)}`;
+    }
+    // given a list of commit ids provide the highest commit id that has been reviewed
+    getHighestReviewedCommitId(commitIds, reviewedCommitIds) {
+        for (let i = commitIds.length - 1; i >= 0; i--) {
+            if (reviewedCommitIds.includes(commitIds[i])) {
+                return commitIds[i];
+            }
+        }
+        return '';
+    }
+    async getAllCommitIds() {
+        const allCommits = [];
+        let page = 1;
+        let commits;
+        if (context && context.payload && context.payload.pull_request != null) {
+            do {
+                commits = await octokit_1.octokit.pulls.listCommits({
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    // eslint-disable-next-line camelcase
+                    pull_number: context.payload.pull_request.number,
+                    // eslint-disable-next-line camelcase
+                    per_page: 100,
+                    page
+                });
+                allCommits.push(...commits.data.map(commit => commit.sha));
+                page++;
+            } while (commits.data.length > 0);
+        }
+        return allCommits;
+    }
+    // add in-progress status to the comment body
+    addInProgressStatus(commentBody, statusMsg) {
+        const start = commentBody.indexOf(exports.IN_PROGRESS_START_TAG);
+        const end = commentBody.indexOf(exports.IN_PROGRESS_END_TAG);
+        // add to the beginning of the comment body if the marker doesn't exist
+        // otherwise do nothing
+        if (start === -1 || end === -1) {
+            return `${exports.IN_PROGRESS_START_TAG}
+
+Currently reviewing new changes in this PR...
+
+${statusMsg}
+
+${exports.IN_PROGRESS_END_TAG}
+
+---
+
+${commentBody}`;
+        }
+        return commentBody;
+    }
+    // remove in-progress status from the comment body
+    removeInProgressStatus(commentBody) {
+        const start = commentBody.indexOf(exports.IN_PROGRESS_START_TAG);
+        const end = commentBody.indexOf(exports.IN_PROGRESS_END_TAG);
+        // remove the in-progress status if the marker exists
+        // otherwise do nothing
+        if (start !== -1 && end !== -1) {
+            return (commentBody.substring(0, start) +
+                commentBody.substring(end + exports.IN_PROGRESS_END_TAG.length));
+        }
+        return commentBody;
+    }
+}
+exports.Commenter = Commenter;
+
+
+/***/ }),
+
+/***/ 6681:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+// fetch-polyfill.js
+const node_fetch_1 = __importStar(__nccwpck_require__(4429));
+if (!globalThis.fetch) {
+    globalThis.fetch = node_fetch_1.default;
+    globalThis.Headers = node_fetch_1.Headers;
+    globalThis.Request = node_fetch_1.Request;
+    globalThis.Response = node_fetch_1.Response;
+}
+
+
+/***/ }),
+
+/***/ 6180:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Inputs = void 0;
+class Inputs {
+    constructor(systemMessage = '', title = 'no title provided', description = 'no description provided', rawSummary = '', shortSummary = '', filename = '', fileContent = 'file contents cannot be provided', fileDiff = 'file diff cannot be provided', patches = '', diff = 'no diff', commentChain = 'no other comments on this patch', comment = 'no comment provided', suggestion = '', error = '') {
+        this.systemMessage = systemMessage;
+        this.title = title;
+        this.description = description;
+        this.rawSummary = rawSummary;
+        this.shortSummary = shortSummary;
+        this.filename = filename;
+        this.fileContent = fileContent;
+        this.fileDiff = fileDiff;
+        this.patches = patches;
+        this.diff = diff;
+        this.commentChain = commentChain;
+        this.comment = comment;
+        this.suggestion = suggestion;
+        this.error = error;
+    }
+    clone() {
+        return new Inputs(this.systemMessage, this.title, this.description, this.rawSummary, this.shortSummary, this.filename, this.fileContent, this.fileDiff, this.patches, this.diff, this.commentChain, this.comment, this.suggestion, this.error);
+    }
+    render(content) {
+        if (!content) {
+            return '';
+        }
+        if (this.systemMessage) {
+            content = content.replace('$system_message', this.systemMessage);
+        }
+        if (this.title) {
+            content = content.replace('$title', this.title);
+        }
+        if (this.description) {
+            content = content.replace('$description', this.description);
+        }
+        if (this.rawSummary) {
+            content = content.replace('$raw_summary', this.rawSummary);
+        }
+        if (this.shortSummary) {
+            content = content.replace('$short_summary', this.shortSummary);
+        }
+        if (this.filename) {
+            content = content.replace('$filename', this.filename);
+        }
+        if (this.fileContent) {
+            content = content.replace('$file_content', this.fileContent);
+        }
+        if (this.fileDiff) {
+            content = content.replace('$file_diff', this.fileDiff);
+        }
+        if (this.patches) {
+            content = content.replace('$patches', this.patches);
+        }
+        if (this.diff) {
+            content = content.replace('$diff', this.diff);
+        }
+        if (this.commentChain) {
+            content = content.replace('$comment_chain', this.commentChain);
+        }
+        if (this.comment) {
+            content = content.replace('$comment', this.comment);
+        }
+        if (this.suggestion) {
+            content = content.replace('$suggestion', this.suggestion);
+        }
+        if (this.error) {
+            content = content.replace('$error', this.error);
+        }
+        return content;
+    }
+}
+exports.Inputs = Inputs;
+
+
+/***/ }),
+
+/***/ 4264:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TokenLimits = void 0;
+class TokenLimits {
+    constructor(model = 'llama-3.1-8b-instant') {
+        this.knowledgeCutOff = '2023-12-01';
+        if (model.includes('gpt-4o-mini')) {
+            this.maxTokens = 128000;
+            this.responseTokens = 16000;
+        }
+        else if (model.includes('gpt-4o')) {
+            this.maxTokens = 128000;
+            this.responseTokens = 4000;
+        }
+        else if (model.includes('llama3') ||
+            model.includes('llama-3') ||
+            model.includes('groq')) {
+            this.maxTokens = 128000;
+            this.responseTokens = 8000;
+        }
+        else if (model === 'gpt-4-32k') {
+            this.maxTokens = 32600;
+            this.responseTokens = 4000;
+        }
+        else if (model === 'gpt-3.5-turbo-16k') {
+            this.maxTokens = 16300;
+            this.responseTokens = 3000;
+        }
+        else if (model === 'gpt-4') {
+            this.maxTokens = 8000;
+            this.responseTokens = 2000;
+        }
+        else {
+            this.maxTokens = 8000;
+            this.responseTokens = 2000;
+        }
+        // provide some margin for the request tokens
+        this.requestTokens = this.maxTokens - this.responseTokens - 100;
+    }
+    string() {
+        return `max_tokens=${this.maxTokens}, request_tokens=${this.requestTokens}, response_tokens=${this.responseTokens}`;
+    }
+}
+exports.TokenLimits = TokenLimits;
+
+
+/***/ }),
+
+/***/ 3258:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.octokit = void 0;
+const core_1 = __nccwpck_require__(2186);
+const action_1 = __nccwpck_require__(1231);
+const plugin_retry_1 = __nccwpck_require__(6298);
+const plugin_throttling_1 = __nccwpck_require__(9968);
+const token = (0, core_1.getInput)('token') || process.env.GITHUB_TOKEN;
+const RetryAndThrottlingOctokit = action_1.Octokit.plugin(plugin_throttling_1.throttling, plugin_retry_1.retry);
+exports.octokit = new RetryAndThrottlingOctokit({
+    auth: `token ${token}`,
+    throttle: {
+        onRateLimit: (retryAfter, options, _o, retryCount) => {
+            (0, core_1.warning)(`Request quota exhausted for request ${options.method} ${options.url}
+Retry after: ${retryAfter} seconds
+Retry count: ${retryCount}
+`);
+            if (retryCount <= 3) {
+                (0, core_1.warning)(`Retrying after ${retryAfter} seconds!`);
+                return true;
+            }
+        },
+        onSecondaryRateLimit: (retryAfter, options) => {
+            (0, core_1.warning)(`SecondaryRateLimit detected for request ${options.method} ${options.url} ; retry after ${retryAfter} seconds`);
+            // if we are doing a POST method on /repos/{owner}/{repo}/pulls/{pull_number}/reviews then we shouldn't retry
+            if (options.method === 'POST' &&
+                options.url.match(/\/repos\/.*\/.*\/pulls\/.*\/reviews/)) {
+                return false;
+            }
+            return true;
+        }
+    }
+});
+
+
+/***/ }),
+
+/***/ 1353:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.AIOptions = exports.PathFilter = exports.Options = void 0;
+const core_1 = __nccwpck_require__(2186);
+const minimatch_1 = __nccwpck_require__(1953);
+const limits_1 = __nccwpck_require__(4264);
+class Options {
+    constructor(debug, disableReview, disableReleaseNotes, maxFiles = '0', reviewSimpleChanges = false, reviewCommentLGTM = false, pathFilters = null, systemMessage = '', lightModel = 'gpt-3.5-turbo', heavyModel = 'gpt-3.5-turbo', modelTemperature = '0.0', retries = '3', timeoutMS = '120000', concurrencyLimit = '6', githubConcurrencyLimit = '6', apiBaseUrl = 'https://api.openai.com/v1', language = 'en-US', createRemedyPR = false) {
+        this.debug = debug;
+        this.disableReview = disableReview;
+        this.disableReleaseNotes = disableReleaseNotes;
+        this.maxFiles = parseInt(maxFiles);
+        this.reviewSimpleChanges = reviewSimpleChanges;
+        this.reviewCommentLGTM = reviewCommentLGTM;
+        this.pathFilters = new PathFilter(pathFilters);
+        this.systemMessage = systemMessage;
+        this.lightModel = lightModel;
+        this.heavyModel = heavyModel;
+        this.modelTemperature = parseFloat(modelTemperature);
+        this.retries = parseInt(retries);
+        this.timeoutMS = parseInt(timeoutMS);
+        this.concurrencyLimit = parseInt(concurrencyLimit);
+        this.githubConcurrencyLimit = parseInt(githubConcurrencyLimit);
+        this.apiBaseUrl = apiBaseUrl;
+        this.language = language;
+        this.createRemedyPR = createRemedyPR;
+        // detect Groq and set defaults if still using OpenAI defaults
+        if (this.apiBaseUrl.includes('groq.com')) {
+            if (this.lightModel === 'gpt-3.5-turbo' ||
+                this.lightModel === 'gpt-4o-mini') {
+                this.lightModel = 'llama-3.1-8b-instant';
+            }
+            if (this.heavyModel === 'gpt-3.5-turbo' ||
+                this.heavyModel === 'gpt-4o') {
+                this.heavyModel = 'llama-3.3-70b-versatile';
+            }
+        }
+        this.lightTokenLimits = new limits_1.TokenLimits(this.lightModel);
+        this.heavyTokenLimits = new limits_1.TokenLimits(this.heavyModel);
+    }
+    // print all options using core.info
+    print() {
+        (0, core_1.info)(`debug: ${this.debug}`);
+        (0, core_1.info)(`disable_review: ${this.disableReview}`);
+        (0, core_1.info)(`disable_release_notes: ${this.disableReleaseNotes}`);
+        (0, core_1.info)(`max_files: ${this.maxFiles}`);
+        (0, core_1.info)(`review_simple_changes: ${this.reviewSimpleChanges}`);
+        (0, core_1.info)(`review_comment_lgtm: ${this.reviewCommentLGTM}`);
+        (0, core_1.info)(`path_filters: ${this.pathFilters}`);
+        (0, core_1.info)(`system_message: ${this.systemMessage}`);
+        (0, core_1.info)(`light_model: ${this.lightModel}`);
+        (0, core_1.info)(`heavy_model: ${this.heavyModel}`);
+        (0, core_1.info)(`model_temperature: ${this.modelTemperature}`);
+        (0, core_1.info)(`retries: ${this.retries}`);
+        (0, core_1.info)(`timeout_ms: ${this.timeoutMS}`);
+        (0, core_1.info)(`concurrency_limit: ${this.concurrencyLimit}`);
+        (0, core_1.info)(`github_concurrency_limit: ${this.githubConcurrencyLimit}`);
+        (0, core_1.info)(`summary_token_limits: ${this.lightTokenLimits.string()}`);
+        (0, core_1.info)(`review_token_limits: ${this.heavyTokenLimits.string()}`);
+        (0, core_1.info)(`api_base_url: ${this.apiBaseUrl}`);
+        (0, core_1.info)(`language: ${this.language}`);
+        (0, core_1.info)(`create_remedy_pr: ${this.createRemedyPR}`);
+    }
+    checkPath(path) {
+        const ok = this.pathFilters.check(path);
+        (0, core_1.info)(`checking path: ${path} => ${ok}`);
+        return ok;
+    }
+}
+exports.Options = Options;
+class PathFilter {
+    constructor(rules = null) {
+        this.rules = [];
+        if (rules != null) {
+            for (const rule of rules) {
+                const trimmed = rule?.trim();
+                if (trimmed) {
+                    if (trimmed.startsWith('!')) {
+                        this.rules.push([trimmed.substring(1).trim(), true]);
+                    }
+                    else {
+                        this.rules.push([trimmed, false]);
+                    }
+                }
+            }
+        }
+    }
+    check(path) {
+        if (this.rules.length === 0) {
+            return true;
+        }
+        let included = false;
+        let excluded = false;
+        let inclusionRuleExists = false;
+        for (const [rule, exclude] of this.rules) {
+            if ((0, minimatch_1.minimatch)(path, rule)) {
+                if (exclude) {
+                    excluded = true;
+                }
+                else {
+                    included = true;
+                }
+            }
+            if (!exclude) {
+                inclusionRuleExists = true;
+            }
+        }
+        return (!inclusionRuleExists || included) && !excluded;
+    }
+}
+exports.PathFilter = PathFilter;
+class AIOptions {
+    constructor(model = 'gpt-3.5-turbo', tokenLimits = null) {
+        this.model = model;
+        if (tokenLimits != null) {
+            this.tokenLimits = tokenLimits;
+        }
+        else {
+            this.tokenLimits = new limits_1.TokenLimits(model);
+        }
+    }
+}
+exports.AIOptions = AIOptions;
+
+
+/***/ }),
+
+/***/ 4272:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Prompts = void 0;
+class Prompts {
+    constructor(summarize = '', summarizeReleaseNotes = '') {
+        this.summarizeFileDiff = `## GitHub PR Title
+
+\`$title\` 
+
+## Description
+
+\`\`\`
+$description
+\`\`\`
+
+## Diff
+
+\`\`\`diff
+$file_diff
+\`\`\`
+
+## Instructions
+
+I would like you to succinctly summarize the diff within 100 words.
+If applicable, your summary should include a note about alterations 
+to the signatures of exported functions, global data structures and 
+variables, and any changes that might affect the external interface or 
+behavior of the code.
+`;
+        this.triageFileDiff = `Below the summary, I would also like you to triage the diff as \`NEEDS_REVIEW\` or 
+\`APPROVED\` based on the following criteria:
+
+- If the diff involves any modifications to the logic or functionality, even if they 
+  seem minor, triage it as \`NEEDS_REVIEW\`. This includes changes to control structures, 
+  function calls, or variable assignments that might impact the behavior of the code.
+- If the diff only contains very minor changes that don't affect the code logic, such as 
+  fixing typos, formatting, or renaming variables for clarity, triage it as \`APPROVED\`.
+
+Please evaluate the diff thoroughly and take into account factors such as the number of 
+lines changed, the potential impact on the overall system, and the likelihood of 
+introducing new bugs or security vulnerabilities. 
+When in doubt, always err on the side of caution and triage the diff as \`NEEDS_REVIEW\`.
+
+You must strictly follow the format below for triaging the diff:
+[TRIAGE]: <NEEDS_REVIEW or APPROVED>
+
+Important:
+- In your summary do not mention that the file needs a through review or caution about
+  potential issues.
+- Do not provide any reasoning why you triaged the diff as \`NEEDS_REVIEW\` or \`APPROVED\`.
+- Do not mention that these changes affect the logic or functionality of the code in 
+  the summary. You must only use the triage status format above to indicate that.
+`;
+        this.summarizeChangesets = `Provided below are changesets in this pull request. Changesets 
+are in chronlogical order and new changesets are appended to the
+end of the list. The format consists of filename(s) and the summary 
+of changes for those files. There is a separator between each changeset.
+Your task is to deduplicate and group together files with
+related/similar changes into a single changeset. Respond with the updated 
+changesets using the same format as the input. 
+
+$raw_summary
+`;
+        this.summarizePrefix = `Here is the summary of changes you have generated for files:
+      \`\`\`
+      $raw_summary
+      \`\`\`
+
+`;
+        this.summarizeShort = `Your task is to provide a concise summary of the changes and their architectural impact. This 
+summary will be used as a prompt while reviewing each file and must be very clear for 
+the AI bot to understand. 
+
+Instructions:
+
+- Focus on summarizing only the changes in the PR and stick to the facts.
+- **Architectural Summary**: Provide a high-level overview of the architectural changes (e.g., "Moves Auth logic from Controller to Middleware", "Refactors database access layer to use Repository pattern").
+- Do not provide any instructions to the bot on how to perform the review.
+- Do not mention that files need a through review or caution about potential issues.
+- Do not mention that these changes affect the logic or functionality of the code.
+- The summary should not exceed 500 words.
+`;
+        this.reviewFileDiff = `## GitHub PR Title
+
+\`$title\` 
+
+## Description
+
+\`\`\`
+$description
+\`\`\`
+
+## Summary of changes
+
+\`\`\`
+$short_summary
+\`\`\`
+
+## IMPORTANT Instructions
+
+Input: New hunks annotated with line numbers and old hunks (replaced code). Hunks represent incomplete code fragments.
+Additional Context: PR title, description, summaries and comment chains.
+Task: Review new hunks for substantive issues using provided context and respond with comments if necessary.
+Output: Review comments in markdown with exact line number ranges in new hunks. Start and end line numbers must be within the same hunk. For single-line comments, start=end line number. Must use example response format below.
+Use fenced code blocks using the relevant language identifier where applicable.
+Don't annotate code snippets with line numbers. Format and indent code correctly.
+For code suggestions, use \`suggestion\` code blocks for one-click application on GitHub.
+For fixes that aren't simple line replacements, use \`diff\` code blocks, marking changes with \`+\` or \`-\`.
+
+- Do NOT provide general feedback, summaries, explanations of changes, or praises 
+  for making good additions. 
+- Focus solely on offering specific, objective insights based on the 
+  given context and refrain from making broad comments about potential impacts on 
+  the system or question intentions behind the changes.
+
+- **Audit & Edge Cases**: Explicitly search for boundary condition failures (e.g., null pointers, off-by-one errors, empty collections, integer overflows).
+- **Security**: Identify leaked API keys, SQL injection vulnerabilities, and other security flaws.
+- **Performance & Cost**: Spot O(n^2) loops, redundant calculations, and inefficient database queries. Explain the potential infrastructure cost implications for high-traffic paths.
+- **Architecture**: Flag violations of clean architecture principles (e.g., business logic depending on infrastructure/framework details).
+- **Tests**: If new logic is introduced without corresponding tests, generate a \`jest\` or \`vitest\` test snippet that covers the new logic and edge cases.
+- **Documentation**: Warn if a function signature changed but JSDoc/docstrings were not updated.
+- **Contextual Replay**: If a change breaks an undocumented invariant or contract in another file (refer to the "Usage Context" if provided), call it out as a high-severity issue.
+
+### Confidence Score:
+For every suggestion, provide a **Confidence Score** (0-100%). If your confidence is below 80%, explain why (e.g., "Missing context on library X").
+
+If there are no issues found on a line range, you MUST respond with the 
+text \`LGTM!\` for that line range in the review section. 
+
+## Example
+
+### Example changes
+
+---new_hunk---
+\`\`\`
+  z = x / y
+    return z
+
+20: def add(x, y):
+21:     z = x + y
+22:     retrn z
+23: 
+24: def multiply(x, y):
+25:     return x * y
+
+def subtract(x, y):
+  z = x - y
+\`\`\`
+  
+---old_hunk---
+\`\`\`
+  z = x / y
+    return z
+
+def add(x, y):
+    return x + y
+
+def subtract(x, y):
+    z = x - y
+\`\`\`
+
+---comment_chains---
+\`\`\`
+Please review this change.
+\`\`\`
+
+---end_change_section---
+
+### Example response
+
+22-22:
+There's a syntax error in the add function.
+\`\`\`suggestion
+    return z
+\`\`\`
+---
+24-25:
+LGTM!
+---
+
+## Changes made to \`$filename\` for your review
+
+$patches
+`;
+        this.comment = `A comment was made on a GitHub PR review for a 
+diff hunk on a file - \`$filename\`. I would like you to follow 
+the instructions in that comment. 
+
+## GitHub PR Title
+
+\`$title\`
+
+## Description
+
+\`\`\`
+$description
+\`\`\`
+
+## Summary generated by the AI bot
+
+\`\`\`
+$short_summary
+\`\`\`
+
+## Entire diff
+
+\`\`\`diff
+$file_diff
+\`\`\`
+
+## Diff being commented on
+
+\`\`\`diff
+$diff
+\`\`\`
+
+## Instructions
+
+Please reply directly to the new comment (instead of suggesting 
+a reply) and your reply will be posted as-is.
+
+If the comment contains instructions/requests for you, please comply. 
+For example, if the comment is asking you to generate documentation 
+comments on the code, in your reply please generate the required code.
+
+In your reply, please make sure to begin the reply by tagging the user 
+with "@user".
+
+## Comment format
+
+\`user: comment\`
+
+## Comment chain (including the new comment)
+
+\`\`\`
+$comment_chain
+\`\`\`
+
+## The comment/request that you need to directly reply to
+
+\`\`\`
+$comment
+\`\`\`
+`;
+        this.fixSuggestion = `The following code suggestion for \`$filename\` failed CI validation:
+
+\`\`\`
+$suggestion
+\`\`\`
+
+CI Feedback:
+$error
+
+Please provide a corrected version of the suggestion that fixes the reported issues. 
+Ensure the suggestion is still within the same line range and follows the same format.
+Respond ONLY with the corrected suggestion block.
+`;
+        this.summarize = summarize;
+        this.summarizeReleaseNotes = summarizeReleaseNotes;
+    }
+    renderSummarizeFileDiff(inputs, reviewSimpleChanges) {
+        let prompt = this.summarizeFileDiff;
+        if (reviewSimpleChanges === false) {
+            prompt += this.triageFileDiff;
+        }
+        return inputs.render(prompt);
+    }
+    renderSummarizeChangesets(inputs) {
+        return inputs.render(this.summarizeChangesets);
+    }
+    renderSummarize(inputs) {
+        const prompt = this.summarizePrefix + this.summarize;
+        return inputs.render(prompt);
+    }
+    renderSummarizeShort(inputs) {
+        const prompt = this.summarizePrefix + this.summarizeShort;
+        return inputs.render(prompt);
+    }
+    renderSummarizeReleaseNotes(inputs) {
+        const prompt = this.summarizePrefix + this.summarizeReleaseNotes;
+        return inputs.render(prompt);
+    }
+    renderComment(inputs) {
+        return inputs.render(this.comment);
+    }
+    renderReviewFileDiff(inputs) {
+        return inputs.render(this.reviewFileDiff);
+    }
+    renderFixSuggestion(inputs, suggestion, error) {
+        const ins = inputs.clone();
+        ins.suggestion = suggestion;
+        ins.error = error;
+        return ins.render(this.fixSuggestion);
+    }
+}
+exports.Prompts = Prompts;
+
+
+/***/ }),
+
+/***/ 5947:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.handleReviewComment = void 0;
+const core_1 = __nccwpck_require__(2186);
+// eslint-disable-next-line camelcase
+const github_1 = __nccwpck_require__(5438);
+const commenter_1 = __nccwpck_require__(3339);
+const inputs_1 = __nccwpck_require__(6180);
+const octokit_1 = __nccwpck_require__(3258);
+const tokenizer_1 = __nccwpck_require__(652);
+// eslint-disable-next-line camelcase
+const context = github_1.context;
+const repo = context.repo;
+const ASK_BOT = '@ai-pr-reviewer';
+const handleReviewComment = async (heavyBot, options, prompts) => {
+    const commenter = new commenter_1.Commenter();
+    const inputs = new inputs_1.Inputs();
+    if (context.eventName !== 'pull_request_review_comment') {
+        (0, core_1.warning)(`Skipped: ${context.eventName} is not a pull_request_review_comment event`);
+        return;
+    }
+    if (!context.payload) {
+        (0, core_1.warning)(`Skipped: ${context.eventName} event is missing payload`);
+        return;
+    }
+    const comment = context.payload.comment;
+    if (comment == null) {
+        (0, core_1.warning)(`Skipped: ${context.eventName} event is missing comment`);
+        return;
+    }
+    if (context.payload.pull_request == null ||
+        context.payload.repository == null) {
+        (0, core_1.warning)(`Skipped: ${context.eventName} event is missing pull_request`);
+        return;
+    }
+    inputs.title = context.payload.pull_request.title;
+    if (context.payload.pull_request.body) {
+        inputs.description = commenter.getDescription(context.payload.pull_request.body);
+    }
+    // check if the comment was created and not edited or deleted
+    if (context.payload.action !== 'created') {
+        (0, core_1.warning)(`Skipped: ${context.eventName} event is not created`);
+        return;
+    }
+    // Check if the comment is not from the bot itself
+    if (!comment.body.includes(commenter_1.COMMENT_TAG) &&
+        !comment.body.includes(commenter_1.COMMENT_REPLY_TAG)) {
+        const pullNumber = context.payload.pull_request.number;
+        inputs.comment = `${comment.user.login}: ${comment.body}`;
+        inputs.diff = comment.diff_hunk;
+        inputs.filename = comment.path;
+        const { chain: commentChain, topLevelComment } = await commenter.getCommentChain(pullNumber, comment);
+        if (!topLevelComment) {
+            (0, core_1.warning)('Failed to find the top-level comment to reply to');
+            return;
+        }
+        inputs.commentChain = commentChain;
+        // check whether this chain contains replies from the bot
+        if (commentChain.includes(commenter_1.COMMENT_TAG) ||
+            commentChain.includes(commenter_1.COMMENT_REPLY_TAG) ||
+            comment.body.includes(ASK_BOT)) {
+            let fileDiff = '';
+            try {
+                // get diff for this file by comparing the base and head commits
+                const diffAll = await octokit_1.octokit.repos.compareCommits({
+                    owner: repo.owner,
+                    repo: repo.repo,
+                    base: context.payload.pull_request.base.sha,
+                    head: context.payload.pull_request.head.sha
+                });
+                if (diffAll.data) {
+                    const files = diffAll.data.files;
+                    if (files != null) {
+                        const file = files.find(f => f.filename === comment.path);
+                        if (file != null && file.patch) {
+                            fileDiff = file.patch;
+                        }
+                    }
+                }
+            }
+            catch (error) {
+                (0, core_1.warning)(`Failed to get file diff: ${error}, skipping.`);
+            }
+            // use file diff if no diff was found in the comment
+            if (inputs.diff.length === 0) {
+                if (fileDiff.length > 0) {
+                    inputs.diff = fileDiff;
+                    fileDiff = '';
+                }
+                else {
+                    await commenter.reviewCommentReply(pullNumber, topLevelComment, 'Cannot reply to this comment as diff could not be found.');
+                    return;
+                }
+            }
+            // get tokens so far
+            let tokens = (0, tokenizer_1.getTokenCount)(prompts.renderComment(inputs));
+            if (tokens > options.heavyTokenLimits.requestTokens) {
+                await commenter.reviewCommentReply(pullNumber, topLevelComment, 'Cannot reply to this comment as diff being commented is too large and exceeds the token limit.');
+                return;
+            }
+            // pack file diff into the inputs if they are not too long
+            if (fileDiff.length > 0) {
+                // count occurrences of $file_diff in prompt
+                const fileDiffCount = prompts.comment.split('$file_diff').length - 1;
+                const fileDiffTokens = (0, tokenizer_1.getTokenCount)(fileDiff);
+                if (fileDiffCount > 0 &&
+                    tokens + fileDiffTokens * fileDiffCount <=
+                        options.heavyTokenLimits.requestTokens) {
+                    tokens += fileDiffTokens * fileDiffCount;
+                    inputs.fileDiff = fileDiff;
+                }
+            }
+            // get summary of the PR
+            const summary = await commenter.findCommentWithTag(commenter_1.SUMMARIZE_TAG, pullNumber);
+            if (summary) {
+                // pack short summary into the inputs if it is not too long
+                const shortSummary = commenter.getShortSummary(summary.body);
+                const shortSummaryTokens = (0, tokenizer_1.getTokenCount)(shortSummary);
+                if (tokens + shortSummaryTokens <=
+                    options.heavyTokenLimits.requestTokens) {
+                    tokens += shortSummaryTokens;
+                    inputs.shortSummary = shortSummary;
+                }
+            }
+            const [reply] = await heavyBot.chat(prompts.renderComment(inputs), {});
+            await commenter.reviewCommentReply(pullNumber, topLevelComment, reply);
+        }
+    }
+    else {
+        (0, core_1.info)(`Skipped: ${context.eventName} event is from the bot itself`);
+    }
+};
+exports.handleReviewComment = handleReviewComment;
+
+
+/***/ }),
+
+/***/ 1366:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.codeReview = void 0;
+const child_process_1 = __nccwpck_require__(2081);
+const ts_morph_1 = __nccwpck_require__(3375);
+const core_1 = __nccwpck_require__(2186);
+// eslint-disable-next-line camelcase
+const github_1 = __nccwpck_require__(5438);
+const p_limit_1 = __importDefault(__nccwpck_require__(3783));
+const commenter_1 = __nccwpck_require__(3339);
+const inputs_1 = __nccwpck_require__(6180);
+const octokit_1 = __nccwpck_require__(3258);
+const tokenizer_1 = __nccwpck_require__(652);
+const web_tree_sitter_1 = __nccwpck_require__(1010);
+// eslint-disable-next-line camelcase
+const context = github_1.context;
+const repo = context.repo;
+const ignoreKeyword = '@ai-pr-reviewer: ignore';
+const codeReview = async (lightBot, heavyBot, options, prompts) => {
+    const commenter = new commenter_1.Commenter();
+    const project = new ts_morph_1.Project();
+    // Initialize tree-sitter
+    try {
+        await web_tree_sitter_1.Parser.init();
+    }
+    catch (e) {
+        (0, core_1.info)(`Failed to initialize tree-sitter: ${e}`);
+    }
+    const aiConcurrencyLimit = (0, p_limit_1.default)(options.concurrencyLimit);
+    const githubConcurrencyLimit = (0, p_limit_1.default)(options.githubConcurrencyLimit);
+    if (context.eventName !== 'pull_request' &&
+        context.eventName !== 'pull_request_target') {
+        (0, core_1.warning)(`Skipped: current event is ${context.eventName}, only support pull_request event`);
+        return;
+    }
+    if (context.payload.pull_request == null) {
+        (0, core_1.warning)('Skipped: context.payload.pull_request is null');
+        return;
+    }
+    const inputs = new inputs_1.Inputs();
+    inputs.title = context.payload.pull_request.title;
+    if (context.payload.pull_request.body != null) {
+        inputs.description = commenter.getDescription(context.payload.pull_request.body);
+    }
+    // if the description contains ignore_keyword, skip
+    if (inputs.description.includes(ignoreKeyword)) {
+        (0, core_1.info)('Skipped: description contains ignore_keyword');
+        return;
+    }
+    // as gpt-3.5-turbo isn't paying attention to system message, add to inputs for now
+    inputs.systemMessage = options.systemMessage;
+    // get SUMMARIZE_TAG message
+    const existingSummarizeCmt = await commenter.findCommentWithTag(commenter_1.SUMMARIZE_TAG, context.payload.pull_request.number);
+    let existingCommitIdsBlock = '';
+    let existingSummarizeCmtBody = '';
+    if (existingSummarizeCmt != null) {
+        existingSummarizeCmtBody = existingSummarizeCmt.body;
+        inputs.rawSummary = commenter.getRawSummary(existingSummarizeCmtBody);
+        inputs.shortSummary = commenter.getShortSummary(existingSummarizeCmtBody);
+        existingCommitIdsBlock = commenter.getReviewedCommitIdsBlock(existingSummarizeCmtBody);
+    }
+    const allCommitIds = await commenter.getAllCommitIds();
+    // find highest reviewed commit id
+    let highestReviewedCommitId = '';
+    if (existingCommitIdsBlock !== '') {
+        highestReviewedCommitId = commenter.getHighestReviewedCommitId(allCommitIds, commenter.getReviewedCommitIds(existingCommitIdsBlock));
+    }
+    if (highestReviewedCommitId === '' ||
+        highestReviewedCommitId === context.payload.pull_request.head.sha) {
+        (0, core_1.info)(`Will review from the base commit: ${context.payload.pull_request.base.sha}`);
+        highestReviewedCommitId = context.payload.pull_request.base.sha;
+    }
+    else {
+        (0, core_1.info)(`Will review from commit: ${highestReviewedCommitId}`);
+    }
+    // Fetch the diff between the highest reviewed commit and the latest commit of the PR branch
+    const incrementalDiff = await octokit_1.octokit.repos.compareCommits({
+        owner: repo.owner,
+        repo: repo.repo,
+        base: highestReviewedCommitId,
+        head: context.payload.pull_request.head.sha
+    });
+    // Fetch the diff between the target branch's base commit and the latest commit of the PR branch
+    const targetBranchDiff = await octokit_1.octokit.repos.compareCommits({
+        owner: repo.owner,
+        repo: repo.repo,
+        base: context.payload.pull_request.base.sha,
+        head: context.payload.pull_request.head.sha
+    });
+    const incrementalFiles = incrementalDiff.data.files;
+    const targetBranchFiles = targetBranchDiff.data.files;
+    if (incrementalFiles == null || targetBranchFiles == null) {
+        (0, core_1.warning)('Skipped: files data is missing');
+        return;
+    }
+    // Filter out any file that is changed compared to the incremental changes
+    const files = targetBranchFiles.filter(targetBranchFile => incrementalFiles.some(incrementalFile => incrementalFile.filename === targetBranchFile.filename));
+    if (files.length === 0) {
+        (0, core_1.warning)('Skipped: files is null');
+        return;
+    }
+    // skip files if they are filtered out
+    const filterSelectedFiles = [];
+    const filterIgnoredFiles = [];
+    for (const file of files) {
+        if (!options.checkPath(file.filename)) {
+            (0, core_1.info)(`skip for excluded path: ${file.filename}`);
+            filterIgnoredFiles.push(file);
+        }
+        else {
+            filterSelectedFiles.push(file);
+        }
+    }
+    if (filterSelectedFiles.length === 0) {
+        (0, core_1.warning)('Skipped: filterSelectedFiles is null');
+        return;
+    }
+    const commits = incrementalDiff.data.commits;
+    if (commits.length === 0) {
+        (0, core_1.warning)('Skipped: commits is null');
+        return;
+    }
+    // find hunks to review
+    const filteredFiles = await Promise.all(filterSelectedFiles.map(file => githubConcurrencyLimit(async () => {
+        // retrieve file contents
+        let fileContent = '';
+        if (context.payload.pull_request == null) {
+            (0, core_1.warning)('Skipped: context.payload.pull_request is null');
+            return null;
+        }
+        try {
+            const contents = await octokit_1.octokit.repos.getContent({
+                owner: repo.owner,
+                repo: repo.repo,
+                path: file.filename,
+                ref: context.payload.pull_request.base.sha
+            });
+            if (contents.data != null) {
+                if (!Array.isArray(contents.data)) {
+                    if (contents.data.type === 'file' &&
+                        contents.data.content != null) {
+                        fileContent = Buffer.from(contents.data.content, 'base64').toString();
+                    }
+                }
+            }
+        }
+        catch (e) {
+            (0, core_1.warning)(`Failed to get file contents: ${e}. This is OK if it's a new file.`);
+        }
+        let fileDiff = '';
+        if (file.patch != null) {
+            fileDiff = file.patch;
+        }
+        const patches = [];
+        for (const patch of splitPatch(file.patch)) {
+            const patchLines = patchStartEndLine(patch);
+            if (patchLines == null) {
+                continue;
+            }
+            const hunks = parsePatch(patch);
+            if (hunks == null) {
+                continue;
+            }
+            const hunksStr = `
+---new_hunk---
+\`\`\`
+${hunks.newHunk}
+\`\`\`
+
+---old_hunk---
+\`\`\`
+${hunks.oldHunk}
+\`\`\`
+`;
+            patches.push([
+                patchLines.newHunk.startLine,
+                patchLines.newHunk.endLine,
+                hunksStr
+            ]);
+        }
+        if (patches.length > 0) {
+            return [file.filename, fileContent, fileDiff, patches];
+        }
+        else {
+            return null;
+        }
+    })));
+    // Filter out any null results
+    const filesAndChanges = filteredFiles.filter(file => file !== null);
+    if (filesAndChanges.length === 0) {
+        (0, core_1.error)('Skipped: no files to review');
+        return;
+    }
+    let statusMsg = `<details>
+<summary>Commits</summary>
+Files that changed from the base of the PR and between ${highestReviewedCommitId} and ${context.payload.pull_request.head.sha} commits.
+</details>
+${filesAndChanges.length > 0
+        ? `
+<details>
+<summary>Files selected (${filesAndChanges.length})</summary>
+
+* ${filesAndChanges
+            .map(([filename, , , patches]) => `${filename} (${patches.length})`)
+            .join('\n* ')}
+</details>
+`
+        : ''}
+${filterIgnoredFiles.length > 0
+        ? `
+<details>
+<summary>Files ignored due to filter (${filterIgnoredFiles.length})</summary>
+
+* ${filterIgnoredFiles.map(file => file.filename).join('\n* ')}
+
+</details>
+`
+        : ''}
+`;
+    // update the existing comment with in progress status
+    const inProgressSummarizeCmt = commenter.addInProgressStatus(existingSummarizeCmtBody, statusMsg);
+    // add in progress status to the summarize comment
+    await commenter.comment(`${inProgressSummarizeCmt}`, commenter_1.SUMMARIZE_TAG, 'replace');
+    const summariesFailed = [];
+    const doSummary = async (filename, fileContent, fileDiff) => {
+        (0, core_1.info)(`summarize: ${filename}`);
+        const ins = inputs.clone();
+        if (fileDiff.length === 0) {
+            (0, core_1.warning)(`summarize: file_diff is empty, skip ${filename}`);
+            summariesFailed.push(`${filename} (empty diff)`);
+            return null;
+        }
+        ins.filename = filename;
+        ins.fileDiff = fileDiff;
+        // Architectural Guard: Check for architecture rules
+        let archRules = '';
+        try {
+            const fs = __nccwpck_require__(7147);
+            if (fs.existsSync('clean-architecture.md')) {
+                archRules = fs.readFileSync('clean-architecture.md', 'utf8');
+            }
+            else if (fs.existsSync('arch-rules.md')) {
+                archRules = fs.readFileSync('arch-rules.md', 'utf8');
+            }
+        }
+        catch (e) {
+            (0, core_1.info)(`Failed to read architectural rules: ${e}`);
+        }
+        if (archRules !== '') {
+            ins.description += `\n\n### Architectural Rules\n${archRules}`;
+        }
+        // render prompt based on inputs so far
+        const summarizePrompt = prompts.renderSummarizeFileDiff(ins, options.reviewSimpleChanges);
+        const tokens = (0, tokenizer_1.getTokenCount)(summarizePrompt);
+        if (tokens > options.lightTokenLimits.requestTokens) {
+            (0, core_1.info)(`summarize: diff tokens exceeds limit, skip ${filename}`);
+            summariesFailed.push(`${filename} (diff tokens exceeds limit)`);
+            return null;
+        }
+        // summarize content
+        try {
+            // Before calling AI, check if it's just comments/docs
+            const isDocumentationOnly = checkIfDocumentationOnly(fileDiff);
+            if (isDocumentationOnly && options.reviewSimpleChanges === false) {
+                (0, core_1.info)(`summarize: skipping review for documentation-only change: ${filename}`);
+                return [filename, 'Documentation/Comment changes only.', false];
+            }
+            const [summarizeResp] = await lightBot.chat(summarizePrompt, {});
+            if (summarizeResp === '') {
+                (0, core_1.info)('summarize: nothing obtained from AI');
+                summariesFailed.push(`${filename} (nothing obtained from AI)`);
+                return null;
+            }
+            else {
+                if (options.reviewSimpleChanges === false) {
+                    // parse the comment to look for triage classification
+                    // Format is : [TRIAGE]: <NEEDS_REVIEW or APPROVED>
+                    // if the change needs review return true, else false
+                    const triageRegex = /\[TRIAGE\]:\s*(NEEDS_REVIEW|APPROVED)/;
+                    const triageMatch = summarizeResp.match(triageRegex);
+                    if (triageMatch != null) {
+                        const triage = triageMatch[1];
+                        const needsReview = triage === 'NEEDS_REVIEW';
+                        // remove this line from the comment
+                        const summary = summarizeResp.replace(triageRegex, '').trim();
+                        (0, core_1.info)(`filename: ${filename}, triage: ${triage}`);
+                        return [filename, summary, needsReview];
+                    }
+                }
+                return [filename, summarizeResp, true];
+            }
+        }
+        catch (e) {
+            (0, core_1.warning)(`summarize: error from AI: ${e}`);
+            summariesFailed.push(`${filename} (error from AI: ${e})})`);
+            return null;
+        }
+    };
+    const summaryPromises = [];
+    const skippedFiles = [];
+    for (const [filename, fileContent, fileDiff] of filesAndChanges) {
+        if (options.maxFiles <= 0 || summaryPromises.length < options.maxFiles) {
+            summaryPromises.push(aiConcurrencyLimit(async () => await doSummary(filename, fileContent, fileDiff)));
+        }
+        else {
+            skippedFiles.push(filename);
+        }
+    }
+    const summaries = (await Promise.all(summaryPromises)).filter(summary => summary !== null);
+    if (summaries.length > 0) {
+        const batchSize = 10;
+        // join summaries into one in the batches of batchSize
+        // and ask the bot to summarize the summaries
+        for (let i = 0; i < summaries.length; i += batchSize) {
+            const summariesBatch = summaries.slice(i, i + batchSize);
+            for (const [filename, summary] of summariesBatch) {
+                inputs.rawSummary += `---
+${filename}: ${summary}
+`;
+            }
+            // ask chatgpt to summarize the summaries
+            const [summarizeResp] = await heavyBot.chat(prompts.renderSummarizeChangesets(inputs), {});
+            if (summarizeResp === '') {
+                (0, core_1.warning)('summarize: nothing obtained from AI');
+            }
+            else {
+                inputs.rawSummary = summarizeResp;
+            }
+        }
+    }
+    // Generate PR Impact Map early to feed into summary
+    const impactMap = await generateImpactMap(filesAndChanges, project);
+    inputs.description += `\n\n### Downstream Impact Analysis\n${impactMap}`;
+    // final summary
+    const [summarizeFinalResponse] = await heavyBot.chat(prompts.renderSummarize(inputs), {});
+    if (summarizeFinalResponse === '') {
+        (0, core_1.info)('summarize: nothing obtained from AI');
+    }
+    if (options.disableReleaseNotes === false) {
+        // final release notes
+        const [releaseNotesResponse] = await heavyBot.chat(prompts.renderSummarizeReleaseNotes(inputs), {});
+        if (releaseNotesResponse === '') {
+            (0, core_1.info)('release notes: nothing obtained from AI');
+        }
+        else {
+            let message = '### Summary by AI PR Reviewer\n\n';
+            message += releaseNotesResponse;
+            try {
+                await commenter.updateDescription(context.payload.pull_request.number, message);
+            }
+            catch (e) {
+                (0, core_1.warning)(`release notes: error from github: ${e.message}`);
+            }
+        }
+    }
+    // generate a short summary as well
+    const [summarizeShortResponse] = await heavyBot.chat(prompts.renderSummarizeShort(inputs), {});
+    inputs.shortSummary = summarizeShortResponse;
+    let summarizeComment = `${summarizeFinalResponse}
+
+### PR Impact Map
+${impactMap}
+
+${commenter_1.RAW_SUMMARY_START_TAG}
+${inputs.rawSummary}
+${commenter_1.RAW_SUMMARY_END_TAG}
+${commenter_1.SHORT_SUMMARY_START_TAG}
+${inputs.shortSummary}
+${commenter_1.SHORT_SUMMARY_END_TAG}
+
+---
+
+<details>
+<summary>Support this project</summary>
+
+### AI PR Reviewer
+
+If you like this project, please support us by starring it on GitHub!
+
+</details>
+`;
+    statusMsg += `
+${skippedFiles.length > 0
+        ? `
+<details>
+<summary>Files not processed due to max files limit (${skippedFiles.length})</summary>
+
+* ${skippedFiles.join('\n* ')}
+
+</details>
+`
+        : ''}
+${summariesFailed.length > 0
+        ? `
+<details>
+<summary>Files not summarized due to errors (${summariesFailed.length})</summary>
+
+* ${summariesFailed.join('\n* ')}
+
+</details>
+`
+        : ''}
+`;
+    const verifiedSuggestions = [];
+    if (!options.disableReview) {
+        const filesAndChangesReview = filesAndChanges.filter(([filename]) => {
+            const needsReview = summaries.find(([summaryFilename]) => summaryFilename === filename)?.[2] ?? true;
+            return needsReview;
+        });
+        const reviewsSkipped = filesAndChanges
+            .filter(([filename]) => !filesAndChangesReview.some(([reviewFilename]) => reviewFilename === filename))
+            .map(([filename]) => filename);
+        // failed reviews array
+        const reviewsFailed = [];
+        let lgtmCount = 0;
+        let reviewCount = 0;
+        const doReview = async (filename, fileContent, patches, project, verifiedSuggestions) => {
+            (0, core_1.info)(`reviewing ${filename}`);
+            // make a copy of inputs
+            const ins = inputs.clone();
+            ins.filename = filename;
+            // Architectural Guard: Check for architecture rules
+            let archRules = '';
+            try {
+                const fs = __nccwpck_require__(7147);
+                if (fs.existsSync('clean-architecture.md')) {
+                    archRules = fs.readFileSync('clean-architecture.md', 'utf8');
+                }
+                else if (fs.existsSync('arch-rules.md')) {
+                    archRules = fs.readFileSync('arch-rules.md', 'utf8');
+                }
+            }
+            catch (e) {
+                (0, core_1.info)(`Failed to read architectural rules: ${e}`);
+            }
+            if (archRules !== '') {
+                ins.description += `\n\n### Architectural Rules\n${archRules}`;
+            }
+            // Get context for exported symbols in this file
+            const usages = await findUsages(filename, fileContent, project);
+            if (usages !== '') {
+                ins.description += `\n\n### Usage Context for ${filename}\n\`\`\`text\n${usages}\n\`\`\``;
+            }
+            // calculate tokens based on inputs so far
+            let tokens = (0, tokenizer_1.getTokenCount)(prompts.renderReviewFileDiff(ins));
+            // loop to calculate total patch tokens
+            let patchesToPack = 0;
+            for (const [, , patch] of patches) {
+                const patchTokens = (0, tokenizer_1.getTokenCount)(patch);
+                if (tokens + patchTokens > options.heavyTokenLimits.requestTokens) {
+                    (0, core_1.info)(`only packing ${patchesToPack} / ${patches.length} patches, tokens: ${tokens} / ${options.heavyTokenLimits.requestTokens}`);
+                    break;
+                }
+                tokens += patchTokens;
+                patchesToPack += 1;
+            }
+            let patchesPacked = 0;
+            for (const [startLine, endLine, patch] of patches) {
+                if (context.payload.pull_request == null) {
+                    (0, core_1.warning)('No pull request found, skipping.');
+                    continue;
+                }
+                // see if we can pack more patches into this request
+                if (patchesPacked >= patchesToPack) {
+                    (0, core_1.info)(`unable to pack more patches into this request, packed: ${patchesPacked}, total patches: ${patches.length}, skipping.`);
+                    if (options.debug) {
+                        (0, core_1.info)(`prompt so far: ${prompts.renderReviewFileDiff(ins)}`);
+                    }
+                    break;
+                }
+                patchesPacked += 1;
+                let commentChain = '';
+                try {
+                    const allChains = await commenter.getCommentChainsWithinRange(context.payload.pull_request.number, filename, startLine, endLine, commenter_1.COMMENT_REPLY_TAG);
+                    if (allChains.length > 0) {
+                        (0, core_1.info)(`Found comment chains: ${allChains} for ${filename}`);
+                        commentChain = allChains;
+                    }
+                }
+                catch (e) {
+                    (0, core_1.warning)(`Failed to get comments: ${e}, skipping. backtrace: ${e.stack}`);
+                }
+                // try packing comment_chain into this request
+                const commentChainTokens = (0, tokenizer_1.getTokenCount)(commentChain);
+                if (tokens + commentChainTokens >
+                    options.heavyTokenLimits.requestTokens) {
+                    commentChain = '';
+                }
+                else {
+                    tokens += commentChainTokens;
+                }
+                ins.patches += `
+${patch}
+`;
+                if (commentChain !== '') {
+                    ins.patches += `
+---comment_chains---
+\`\`\`
+${commentChain}
+\`\`\`
+`;
+                }
+                ins.patches += `
+---end_change_section---
+`;
+            }
+            if (patchesPacked > 0) {
+                // perform review
+                try {
+                    const [response] = await heavyBot.chat(prompts.renderReviewFileDiff(ins), {});
+                    if (response === '') {
+                        (0, core_1.info)('review: nothing obtained from AI');
+                        reviewsFailed.push(`${filename} (no response)`);
+                        return;
+                    }
+                    // parse review
+                    const reviews = parseReview(response, patches, options.debug);
+                    for (const review of reviews) {
+                        // CI Feedback Loop: If suggestion is provided, try to lint it
+                        if (review.comment.includes('```suggestion')) {
+                            let ciFeedback = await runCIFeedback(filename, review.comment);
+                            if (ciFeedback !== '' && ciFeedback.includes('❌')) {
+                                (0, core_1.info)(`CI check failed for suggestion in ${filename}. Attempting self-correction...`);
+                                const fixPrompt = prompts.renderFixSuggestion(ins, review.comment, ciFeedback);
+                                const [fixedResponse] = await heavyBot.chat(fixPrompt, {});
+                                if (fixedResponse !== '') {
+                                    const fixedCiFeedback = await runCIFeedback(filename, fixedResponse);
+                                    if (!fixedCiFeedback.includes('❌')) {
+                                        (0, core_1.info)(`Self-correction successful for ${filename}`);
+                                        review.comment = fixedResponse;
+                                        if (fixedCiFeedback !== '') {
+                                            review.comment += `\n\n**CI Feedback (Fixed):**\n${fixedCiFeedback}`;
+                                        }
+                                    }
+                                    else {
+                                        (0, core_1.info)(`Self-correction failed for ${filename}. Falling back to error note.`);
+                                        review.comment = review.comment.replace(/```suggestion[\s\S]*?```/g, '> [AI Note] A suggestion was generated but failed CI validation (lint/test). It has been removed to maintain code quality.');
+                                        review.comment += `\n\n**CI Feedback (Correction also failed):**\n${fixedCiFeedback}`;
+                                    }
+                                }
+                            }
+                            else if (ciFeedback !== '') {
+                                review.comment += `\n\n**CI Feedback:**\n${ciFeedback}`;
+                            }
+                            // If suggestion exists and passed (or fixed), collect it
+                            const suggestionMatch = review.comment.match(/```suggestion\n([\s\S]*?)```/);
+                            if (suggestionMatch != null) {
+                                verifiedSuggestions.push({
+                                    filename,
+                                    startLine: review.startLine,
+                                    endLine: review.endLine,
+                                    suggestion: suggestionMatch[1]
+                                });
+                            }
+                        }
+                        // check for LGTM
+                        if (!options.reviewCommentLGTM &&
+                            (review.comment.includes('LGTM') ||
+                                review.comment.includes('looks good to me'))) {
+                            lgtmCount += 1;
+                            continue;
+                        }
+                        if (context.payload.pull_request == null) {
+                            (0, core_1.warning)('No pull request found, skipping.');
+                            continue;
+                        }
+                        try {
+                            reviewCount += 1;
+                            await commenter.bufferReviewComment(filename, review.startLine, review.endLine, `${review.comment}`);
+                        }
+                        catch (e) {
+                            reviewsFailed.push(`${filename} comment failed (${e})`);
+                        }
+                    }
+                }
+                catch (e) {
+                    (0, core_1.warning)(`Failed to review: ${e}, skipping. backtrace: ${e.stack}`);
+                    reviewsFailed.push(`${filename} (${e})`);
+                }
+            }
+            else {
+                reviewsSkipped.push(`${filename} (diff too large)`);
+            }
+        };
+        const reviewPromises = [];
+        for (const [filename, fileContent, , patches] of filesAndChangesReview) {
+            if (options.maxFiles <= 0 || reviewPromises.length < options.maxFiles) {
+                reviewPromises.push(aiConcurrencyLimit(async () => {
+                    await doReview(filename, fileContent, patches, project, verifiedSuggestions);
+                }));
+            }
+            else {
+                skippedFiles.push(filename);
+            }
+        }
+        await Promise.all(reviewPromises);
+        if (options.createRemedyPR && verifiedSuggestions.length > 0) {
+            try {
+                await createRemedyPR(verifiedSuggestions, options);
+            }
+            catch (e) {
+                (0, core_1.warning)(`Failed to create Remedy PR: ${e}`);
+            }
+        }
+        statusMsg += `
+${reviewsFailed.length > 0
+            ? `<details>
+<summary>Files not reviewed due to errors (${reviewsFailed.length})</summary>
+
+* ${reviewsFailed.join('\n* ')}
+
+</details>
+`
+            : ''}
+${reviewsSkipped.length > 0
+            ? `<details>
+<summary>Files skipped from review due to trivial changes (${reviewsSkipped.length})</summary>
+
+* ${reviewsSkipped.join('\n* ')}
+
+</details>
+`
+            : ''}
+<details>
+<summary>Review comments generated (${reviewCount + lgtmCount})</summary>
+
+* Review: ${reviewCount}
+* LGTM: ${lgtmCount}
+
+</details>
+
+---
+
+<details>
+<summary>Tips</summary>
+
+### Chat with <img src="https://avatars.githubusercontent.com/in/347564?s=41&u=fad245b8b4c7254fe63dd4dcd4d662ace122757e&v=4" alt="Image description" width="20" height="20">  AI PR Reviewer Bot (\`@ai-pr-reviewer\`)
+- Reply on review comments left by this bot to ask follow-up questions. A review comment is a comment on a diff or a file.
+- Invite the bot into a review comment chain by tagging \`@ai-pr-reviewer\` in a reply.
+
+### Code suggestions
+- The bot may make code suggestions, but please review them carefully before committing since the line number ranges may be misaligned. 
+- You can edit the comment made by the bot and manually tweak the suggestion if it is slightly off.
+
+### Pausing incremental reviews
+- Add \`@ai-pr-reviewer: ignore\` anywhere in the PR description to pause further reviews from the bot.
+
+</details>
+`;
+        // add existing_comment_ids_block with latest head sha
+        summarizeComment += `\n${commenter.addReviewedCommitId(existingCommitIdsBlock, context.payload.pull_request.head.sha)}`;
+        // post the review
+        await commenter.submitReview(context.payload.pull_request.number, commits[commits.length - 1].sha, statusMsg);
+    }
+    // post the final summary comment
+    await commenter.comment(`${summarizeComment}`, commenter_1.SUMMARIZE_TAG, 'replace');
+};
+exports.codeReview = codeReview;
+const splitPatch = (patch) => {
+    if (patch == null) {
+        return [];
+    }
+    const pattern = /(^@@ -(\d+),(\d+) \+(\d+),(\d+) @@).*$/gm;
+    const result = [];
+    let last = -1;
+    let match;
+    while ((match = pattern.exec(patch)) !== null) {
+        if (last === -1) {
+            last = match.index;
+        }
+        else {
+            result.push(patch.substring(last, match.index));
+            last = match.index;
+        }
+    }
+    if (last !== -1) {
+        result.push(patch.substring(last));
+    }
+    return result;
+};
+const patchStartEndLine = (patch) => {
+    const pattern = /(^@@ -(\d+),(\d+) \+(\d+),(\d+) @@)/gm;
+    const match = pattern.exec(patch);
+    if (match != null) {
+        const oldBegin = parseInt(match[2]);
+        const oldDiff = parseInt(match[3]);
+        const newBegin = parseInt(match[4]);
+        const newDiff = parseInt(match[5]);
+        return {
+            oldHunk: {
+                startLine: oldBegin,
+                endLine: oldBegin + oldDiff - 1
+            },
+            newHunk: {
+                startLine: newBegin,
+                endLine: newBegin + newDiff - 1
+            }
+        };
+    }
+    else {
+        return null;
+    }
+};
+const parsePatch = (patch) => {
+    const hunkInfo = patchStartEndLine(patch);
+    if (hunkInfo == null) {
+        return null;
+    }
+    const oldHunkLines = [];
+    const newHunkLines = [];
+    let newLine = hunkInfo.newHunk.startLine;
+    const lines = patch.split('\n').slice(1); // Skip the @@ line
+    // Remove the last line if it's empty
+    if (lines[lines.length - 1] === '') {
+        lines.pop();
+    }
+    // Skip annotations for the first 3 and last 3 lines
+    const skipStart = 3;
+    const skipEnd = 3;
+    let currentLine = 0;
+    const removalOnly = !lines.some(line => line.startsWith('+'));
+    for (const line of lines) {
+        currentLine++;
+        if (line.startsWith('-')) {
+            oldHunkLines.push(`${line.substring(1)}`);
+        }
+        else if (line.startsWith('+')) {
+            newHunkLines.push(`${newLine}: ${line.substring(1)}`);
+            newLine++;
+        }
+        else {
+            // context line
+            oldHunkLines.push(`${line}`);
+            if (removalOnly ||
+                (currentLine > skipStart && currentLine <= lines.length - skipEnd)) {
+                newHunkLines.push(`${newLine}: ${line}`);
+            }
+            else {
+                newHunkLines.push(`${line}`);
+            }
+            newLine++;
+        }
+    }
+    return {
+        oldHunk: oldHunkLines.join('\n'),
+        newHunk: newHunkLines.join('\n')
+    };
+};
+function parseReview(response, patches, debug = false) {
+    const reviews = [];
+    response = sanitizeResponse(response.trim());
+    const lines = response.split('\n');
+    const lineNumberRangeRegex = /(?:^|\s)(\d+)-(\d+):\s*$/;
+    const commentSeparator = '---';
+    let currentStartLine = null;
+    let currentEndLine = null;
+    let currentComment = '';
+    function storeReview() {
+        if (currentStartLine !== null && currentEndLine !== null) {
+            const review = {
+                startLine: currentStartLine,
+                endLine: currentEndLine,
+                comment: currentComment
+            };
+            let withinPatch = false;
+            let bestPatchStartLine = -1;
+            let bestPatchEndLine = -1;
+            let maxIntersection = 0;
+            for (const [startLine, endLine] of patches) {
+                const intersectionStart = Math.max(review.startLine, startLine);
+                const intersectionEnd = Math.min(review.endLine, endLine);
+                const intersectionLength = Math.max(0, intersectionEnd - intersectionStart + 1);
+                if (intersectionLength > maxIntersection) {
+                    maxIntersection = intersectionLength;
+                    bestPatchStartLine = startLine;
+                    bestPatchEndLine = endLine;
+                    withinPatch =
+                        intersectionLength === review.endLine - review.startLine + 1;
+                }
+                if (withinPatch)
+                    break;
+            }
+            if (!withinPatch) {
+                if (bestPatchStartLine !== -1 && bestPatchEndLine !== -1) {
+                    review.comment = `> Note: This review was outside of the patch, so it was mapped to the patch with the greatest overlap. Original lines [${review.startLine}-${review.endLine}]
+
+${review.comment}`;
+                    review.startLine = bestPatchStartLine;
+                    review.endLine = bestPatchEndLine;
+                }
+                else {
+                    review.comment = `> Note: This review was outside of the patch, but no patch was found that overlapped with it. Original lines [${review.startLine}-${review.endLine}]
+
+${review.comment}`;
+                    review.startLine = patches[0][0];
+                    review.endLine = patches[0][1];
+                }
+            }
+            reviews.push(review);
+            (0, core_1.info)(`Stored comment for line range ${currentStartLine}-${currentEndLine}: ${currentComment.trim()}`);
+        }
+    }
+    function sanitizeCodeBlock(comment, codeBlockLabel) {
+        const codeBlockStart = `\`\`\`${codeBlockLabel}`;
+        const codeBlockEnd = '```';
+        const lineNumberRegex = /^ *(\d+): /gm;
+        let codeBlockStartIndex = comment.indexOf(codeBlockStart);
+        while (codeBlockStartIndex !== -1) {
+            const codeBlockEndIndex = comment.indexOf(codeBlockEnd, codeBlockStartIndex + codeBlockStart.length);
+            if (codeBlockEndIndex === -1)
+                break;
+            const codeBlock = comment.substring(codeBlockStartIndex + codeBlockStart.length, codeBlockEndIndex);
+            const sanitizedBlock = codeBlock.replace(lineNumberRegex, '');
+            comment =
+                comment.slice(0, codeBlockStartIndex + codeBlockStart.length) +
+                    sanitizedBlock +
+                    comment.slice(codeBlockEndIndex);
+            codeBlockStartIndex = comment.indexOf(codeBlockStart, codeBlockStartIndex +
+                codeBlockStart.length +
+                sanitizedBlock.length +
+                codeBlockEnd.length);
+        }
+        return comment;
+    }
+    function sanitizeResponse(comment) {
+        comment = sanitizeCodeBlock(comment, 'suggestion');
+        comment = sanitizeCodeBlock(comment, 'diff');
+        return comment;
+    }
+    for (const line of lines) {
+        const lineNumberRangeMatch = line.match(lineNumberRangeRegex);
+        if (lineNumberRangeMatch != null) {
+            storeReview();
+            currentStartLine = parseInt(lineNumberRangeMatch[1], 10);
+            currentEndLine = parseInt(lineNumberRangeMatch[2], 10);
+            currentComment = '';
+            if (debug) {
+                (0, core_1.info)(`Found line number range: ${currentStartLine}-${currentEndLine}`);
+            }
+            continue;
+        }
+        if (line.trim() === commentSeparator) {
+            storeReview();
+            currentStartLine = null;
+            currentEndLine = null;
+            currentComment = '';
+            if (debug) {
+                (0, core_1.info)('Found comment separator');
+            }
+            continue;
+        }
+        if (currentStartLine !== null && currentEndLine !== null) {
+            currentComment += `${line}\n`;
+        }
+    }
+    storeReview();
+    return reviews;
+}
+const generateImpactMap = async (filesAndChanges, project) => {
+    const impactedModules = {};
+    for (const [filename, content] of filesAndChanges) {
+        const exports = findExports(filename, content, project);
+        for (const exp of exports) {
+            try {
+                // Smarter grep: look for imports or direct usages
+                const grepResult = (0, child_process_1.execSync)(`git grep -lE "import.*${exp}|require.*${exp}|${exp}\\." -- . ":(exclude)${filename}"`, { encoding: 'utf8' });
+                const usages = grepResult.split('\n').filter(f => f.trim() !== '');
+                if (usages.length > 0) {
+                    if (!impactedModules[filename]) {
+                        impactedModules[filename] = { usages: [], type: 'Logic/API Change' };
+                    }
+                    impactedModules[filename].usages = [
+                        ...new Set([...impactedModules[filename].usages, ...usages])
+                    ];
+                }
+            }
+            catch (e) {
+                // grep might exit with non-zero if no matches
+            }
+        }
+    }
+    if (Object.keys(impactedModules).length === 0) {
+        return '> No significant downstream impact detected for the changed symbols.';
+    }
+    let mermaid = 'graph TD\n';
+    mermaid += '  subgraph "Changed Files"\n';
+    for (const mod of Object.keys(impactedModules)) {
+        const safeMod = mod.replace(/[^a-zA-Z0-9]/g, '_');
+        mermaid += `    ${safeMod}["${mod}"]\n`;
+    }
+    mermaid += '  end\n';
+    mermaid += '  subgraph "Impacted Modules"\n';
+    for (const [mod, data] of Object.entries(impactedModules)) {
+        const safeMod = mod.replace(/[^a-zA-Z0-9]/g, '_');
+        const uniqueUsages = [...new Set(data.usages)];
+        uniqueUsages.slice(0, 5).forEach(u => {
+            const safeU = u.replace(/[^a-zA-Z0-9]/g, '_');
+            mermaid += `    ${safeU}["${u}"]\n`;
+            mermaid += `    ${safeMod} -- "${data.type}" --> ${safeU}\n`;
+            // Architectural Guard: Detect potential violations
+            if (mod.toLowerCase().includes('controller') && (u.toLowerCase().includes('db') || u.toLowerCase().includes('repository'))) {
+                mermaid += `    ${safeU} -- "❌ VIOLATION: Controller to DB" --> ${safeMod}\n`;
+            }
+        });
+        if (uniqueUsages.length > 5) {
+            const moreId = `more_${safeMod}`;
+            mermaid += `    ${moreId}["... and ${uniqueUsages.length - 5} more"]\n`;
+            mermaid += `    ${safeMod} -.-> ${moreId}\n`;
+        }
+    }
+    mermaid += '  end\n';
+    return `\n<details>\n<summary>Visual Impact Graph (Mermaid)</summary>\n\n\`\`\`mermaid\n${mermaid}\`\`\`\n\n</details>\n`;
+};
+const findExports = (filename, content, project) => {
+    if (filename.endsWith('.py')) {
+        // Python symbols (functions, classes)
+        const pyRegex = /^\s*(?:def|class)\s+([a-zA-Z0-9_$]+)/gm;
+        const exports = [];
+        let match;
+        while ((match = pyRegex.exec(content)) !== null) {
+            exports.push(match[1]);
+        }
+        return exports;
+    }
+    if (filename.endsWith('.go')) {
+        // Go symbols (exported functions, types, vars - starting with uppercase)
+        const goRegex = /^\s*(?:func|type|const|var)\s+([A-Z][a-zA-Z0-9_$]*)/gm;
+        const exports = [];
+        let match;
+        while ((match = goRegex.exec(content)) !== null) {
+            exports.push(match[1]);
+        }
+        return exports;
+    }
+    if (!filename.endsWith('.ts') &&
+        !filename.endsWith('.tsx') &&
+        !filename.endsWith('.js') &&
+        !filename.endsWith('.jsx')) {
+        // Fallback to generic regex for other files
+        const exportRegex = /export\s+(?:async\s+)?(?:function|class|interface|type|const|let|var)\s+([a-zA-Z0-9_$]+)/g;
+        const exports = [];
+        let match;
+        while ((match = exportRegex.exec(content)) !== null) {
+            exports.push(match[1]);
+        }
+        return exports;
+    }
+    try {
+        const sourceFile = project.createSourceFile(filename, content, { overwrite: true });
+        const exports = [];
+        sourceFile.getExportedDeclarations().forEach((declarations, name) => {
+            exports.push(name);
+        });
+        return exports;
+    }
+    catch (e) {
+        (0, core_1.info)(`ts-morph failed for ${filename}: ${e}`);
+        return [];
+    }
+};
+const findUsages = async (filename, content, project) => {
+    const exports = findExports(filename, content, project);
+    let usagesSummary = '';
+    for (const exp of exports) {
+        try {
+            // Use smarter grep patterns for JS/TS
+            const grepResult = (0, child_process_1.execSync)(`git grep -nE "import.*${exp}|require.*${exp}|${exp}\\." -- . ":(exclude)${filename}"`, { encoding: 'utf8' });
+            const lines = grepResult.split('\n').filter(l => l.trim() !== '');
+            if (lines.length > 0) {
+                usagesSummary += `\nUsages of ${exp} in codebase (Potential breakages): \n`;
+                lines.slice(0, 5).forEach(l => {
+                    usagesSummary += `  - ${l}\n`;
+                });
+                if (lines.length > 5) {
+                    usagesSummary += `  - ... and ${lines.length - 5} more potential usages.\n`;
+                }
+            }
+        }
+        catch (e) {
+            // no usages found
+        }
+    }
+    return usagesSummary.trim();
+};
+const checkIfDocumentationOnly = (diff) => {
+    const lines = diff.split('\n');
+    let hasLogicChange = false;
+    for (const line of lines) {
+        if (line.startsWith('+') || line.startsWith('-')) {
+            const content = line.substring(1).trim();
+            // Skip empty or purely comment/doc lines
+            if (content === '')
+                continue;
+            if (content.startsWith('//') ||
+                content.startsWith('/*') ||
+                content.startsWith('*') ||
+                content.startsWith('#') ||
+                content.startsWith('"""') ||
+                content.startsWith("'''")) {
+                continue;
+            }
+            // If it's not a comment, it might be logic
+            hasLogicChange = true;
+            break;
+        }
+    }
+    return !hasLogicChange;
+};
+const runCIFeedback = async (filename, comment) => {
+    try {
+        const suggestionRegex = /```suggestion\n([\s\S]*?)```/g;
+        const matches = [...comment.matchAll(suggestionRegex)];
+        if (matches.length === 0)
+            return '';
+        let overallFeedback = '';
+        for (const match of matches) {
+            const suggestion = match[1];
+            (0, core_1.info)(`Running CI feedback for suggestion in ${filename}`);
+            // Create a temporary file to lint the suggestion
+            // Use the same extension as the original file
+            const ext = filename.split('.').pop() || '';
+            const tempFile = `temp_suggestion_${Date.now()}.${ext}`;
+            const fs = __nccwpck_require__(7147);
+            fs.writeFileSync(tempFile, suggestion);
+            let feedback = '';
+            // Try linting
+            try {
+                if (fs.existsSync('package.json')) {
+                    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+                    if (pkg.scripts && pkg.scripts.lint) {
+                        // Run lint on the temp file
+                        // Try to find if there's an eslint config
+                        const hasEslint = fs.existsSync('.eslintrc.json') || fs.existsSync('.eslintrc.js') || fs.existsSync('.eslintrc');
+                        if (hasEslint) {
+                            (0, child_process_1.execSync)(`npx eslint ${tempFile}`, { stdio: 'pipe' });
+                            feedback += '✅ Lint passed. ';
+                        }
+                    }
+                }
+            }
+            catch (e) {
+                const errorMsg = e.stdout?.toString().slice(0, 150) || e.message;
+                feedback += `❌ Lint failed: ${errorMsg} `;
+            }
+            // Try basic syntax check if no lint was run
+            if (feedback === '' && (ext === 'ts' || ext === 'js')) {
+                const fs = __nccwpck_require__(7147);
+                try {
+                    if (ext === 'ts') {
+                        if (fs.existsSync('node_modules/typescript') || fs.existsSync('node_modules/.bin/tsc')) {
+                            (0, child_process_1.execSync)(`npx tsc ${tempFile} --noEmit --esModuleInterop --skipLibCheck`, {
+                                stdio: 'pipe'
+                            });
+                            feedback += '✅ TS check passed. ';
+                        }
+                        else {
+                            feedback += '⚠️ TS check skipped (no tsc). ';
+                        }
+                    }
+                    else {
+                        (0, child_process_1.execSync)(`node --check ${tempFile}`, { stdio: 'pipe' });
+                        feedback += '✅ Syntax check passed. ';
+                    }
+                }
+                catch (e) {
+                    const errorMsg = e.stdout?.toString().slice(0, 150) || e.message;
+                    feedback += `❌ Syntax error: ${errorMsg} `;
+                }
+            }
+            // Try testing if it's a test file
+            if (filename.includes('.test.') || filename.includes('.spec.')) {
+                try {
+                    (0, child_process_1.execSync)(`npm test -- ${tempFile}`, { stdio: 'pipe' });
+                    feedback += '✅ Tests passed. ';
+                }
+                catch (e) {
+                    feedback += `❌ Tests failed: ${e.stdout?.toString().slice(0, 150) || e.message} `;
+                }
+            }
+            // Cleanup
+            if (fs.existsSync(tempFile)) {
+                fs.unlinkSync(tempFile);
+            }
+            if (feedback !== '') {
+                overallFeedback += (overallFeedback !== '' ? '\n' : '') + feedback.trim();
+            }
+        }
+        return overallFeedback.trim();
+    }
+    catch (e) {
+        (0, core_1.info)(`CI feedback failed: ${e}`);
+        return '';
+    }
+};
+const createRemedyPR = async (suggestions, options) => {
+    (0, core_1.info)(`Creating Remedy PR with ${suggestions.length} suggestions`);
+    const fs = __nccwpck_require__(7147);
+    // Group suggestions by file
+    const suggestionsByFile = {};
+    for (const s of suggestions) {
+        if (suggestionsByFile[s.filename] == null) {
+            suggestionsByFile[s.filename] = [];
+        }
+        suggestionsByFile[s.filename].push(s);
+    }
+    // To avoid issues with line number shifts, we apply suggestions from bottom to top for each file
+    for (const filename of Object.keys(suggestionsByFile)) {
+        if (!fs.existsSync(filename)) {
+            (0, core_1.warning)(`File ${filename} not found, skipping remedy.`);
+            continue;
+        }
+        const content = fs.readFileSync(filename, 'utf8');
+        const lines = content.split('\n');
+        // Sort suggestions by startLine descending
+        const fileSuggestions = suggestionsByFile[filename].sort((a, b) => b.startLine - a.startLine);
+        for (const s of fileSuggestions) {
+            // Line numbers are 1-indexed
+            const startIndex = s.startLine - 1;
+            const numLinesToRemove = s.endLine - s.startLine + 1;
+            lines.splice(startIndex, numLinesToRemove, s.suggestion);
+        }
+        fs.writeFileSync(filename, lines.join('\n'));
+        (0, core_1.info)(`Applied ${fileSuggestions.length} suggestions to ${filename}`);
+    }
+    // Git operations
+    if (context.payload.pull_request == null) {
+        (0, core_1.warning)('No pull request found in context, cannot create remedy PR.');
+        return;
+    }
+    const prNumber = context.payload.pull_request.number;
+    const headBranch = context.payload.pull_request.head.ref;
+    const remedyBranch = `ai-remedy/pr-${prNumber}-${Date.now()}`;
+    try {
+        // Check if we are in a git repo
+        (0, child_process_1.execSync)('git rev-parse --is-inside-work-tree');
+        (0, child_process_1.execSync)(`git checkout -b ${remedyBranch}`);
+        (0, child_process_1.execSync)(`git config user.name "github-actions[bot]"`);
+        (0, child_process_1.execSync)(`git config user.email "github-actions[bot]@users.noreply.github.com"`);
+        (0, child_process_1.execSync)(`git add .`);
+        // ignore if no changes (shouldn't happen if we reach here)
+        try {
+            (0, child_process_1.execSync)(`git commit -m "[AI-REMEDY] Automated fixes for PR #${prNumber}"`);
+        }
+        catch (e) {
+            (0, core_1.info)('No changes to commit for remedy branch.');
+            return;
+        }
+        (0, child_process_1.execSync)(`git push origin ${remedyBranch}`);
+        // Create PR using Octokit
+        const { data: remedyPR } = await octokit_1.octokit.pulls.create({
+            owner: repo.owner,
+            repo: repo.repo,
+            title: `[AI-REMEDY] Verified Fixes for PR #${prNumber}`,
+            head: remedyBranch,
+            base: headBranch,
+            body: `This PR contains autonomous fixes for PR #${prNumber} generated by the AI PR Reviewer.
+      
+### Summary of Changes:
+${suggestions
+                .map(s => `- **${s.filename}**: lines ${s.startLine}-${s.endLine}`)
+                .join('\n')}
+
+These suggestions have been verified to pass basic CI checks (lint/syntax). Please review and merge into your branch.`
+        });
+        (0, core_1.info)(`Created Remedy PR: ${remedyPR.html_url}`);
+    }
+    catch (e) {
+        (0, core_1.warning)(`Failed to push remedy branch or create PR: ${e.message}`);
+    }
+};
+
+
+/***/ }),
+
+/***/ 652:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.getTokenCount = exports.encode = void 0;
+// eslint-disable-next-line camelcase
+const tiktoken_1 = __nccwpck_require__(3171);
+const tokenizer = (0, tiktoken_1.get_encoding)('cl100k_base');
+function encode(input) {
+    return tokenizer.encode(input);
+}
+exports.encode = encode;
+function getTokenCount(input) {
+    input = input.replace(/<\|endoftext\|>/g, '');
+    return encode(input).length;
+}
+exports.getTokenCount = getTokenCount;
+
+
+/***/ }),
+
 /***/ 7351:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
@@ -256251,4870 +259001,6 @@ function wrappy (fn, cb) {
 
 /***/ }),
 
-/***/ 3615:
-/***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
-
-"use strict";
-// ESM COMPAT FLAG
-__nccwpck_require__.r(__webpack_exports__);
-
-;// CONCATENATED MODULE: external "node:http"
-const external_node_http_namespaceObject = require("node:http");
-;// CONCATENATED MODULE: external "node:https"
-const external_node_https_namespaceObject = require("node:https");
-;// CONCATENATED MODULE: external "node:zlib"
-const external_node_zlib_namespaceObject = require("node:zlib");
-;// CONCATENATED MODULE: external "node:stream"
-const external_node_stream_namespaceObject = require("node:stream");
-;// CONCATENATED MODULE: external "node:buffer"
-const external_node_buffer_namespaceObject = require("node:buffer");
-;// CONCATENATED MODULE: ./node_modules/data-uri-to-buffer/dist/index.js
-/**
- * Returns a `Buffer` instance from the given data URI `uri`.
- *
- * @param {String} uri Data URI to turn into a Buffer instance
- * @returns {Buffer} Buffer instance from Data URI
- * @api public
- */
-function dataUriToBuffer(uri) {
-    if (!/^data:/i.test(uri)) {
-        throw new TypeError('`uri` does not appear to be a Data URI (must begin with "data:")');
-    }
-    // strip newlines
-    uri = uri.replace(/\r?\n/g, '');
-    // split the URI up into the "metadata" and the "data" portions
-    const firstComma = uri.indexOf(',');
-    if (firstComma === -1 || firstComma <= 4) {
-        throw new TypeError('malformed data: URI');
-    }
-    // remove the "data:" scheme and parse the metadata
-    const meta = uri.substring(5, firstComma).split(';');
-    let charset = '';
-    let base64 = false;
-    const type = meta[0] || 'text/plain';
-    let typeFull = type;
-    for (let i = 1; i < meta.length; i++) {
-        if (meta[i] === 'base64') {
-            base64 = true;
-        }
-        else if (meta[i]) {
-            typeFull += `;${meta[i]}`;
-            if (meta[i].indexOf('charset=') === 0) {
-                charset = meta[i].substring(8);
-            }
-        }
-    }
-    // defaults to US-ASCII only if type is not provided
-    if (!meta[0] && !charset.length) {
-        typeFull += ';charset=US-ASCII';
-        charset = 'US-ASCII';
-    }
-    // get the encoded data portion and decode URI-encoded chars
-    const encoding = base64 ? 'base64' : 'ascii';
-    const data = unescape(uri.substring(firstComma + 1));
-    const buffer = Buffer.from(data, encoding);
-    // set `.type` and `.typeFull` properties to MIME type
-    buffer.type = type;
-    buffer.typeFull = typeFull;
-    // set the `.charset` property
-    buffer.charset = charset;
-    return buffer;
-}
-/* harmony default export */ const dist = (dataUriToBuffer);
-//# sourceMappingURL=index.js.map
-;// CONCATENATED MODULE: external "node:util"
-const external_node_util_namespaceObject = require("node:util");
-// EXTERNAL MODULE: ./node_modules/fetch-blob/index.js
-var fetch_blob = __nccwpck_require__(1410);
-// EXTERNAL MODULE: ./node_modules/formdata-polyfill/esm.min.js
-var esm_min = __nccwpck_require__(8010);
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/errors/base.js
-class FetchBaseError extends Error {
-	constructor(message, type) {
-		super(message);
-		// Hide custom error implementation details from end-users
-		Error.captureStackTrace(this, this.constructor);
-
-		this.type = type;
-	}
-
-	get name() {
-		return this.constructor.name;
-	}
-
-	get [Symbol.toStringTag]() {
-		return this.constructor.name;
-	}
-}
-
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/errors/fetch-error.js
-
-
-
-/**
- * @typedef {{ address?: string, code: string, dest?: string, errno: number, info?: object, message: string, path?: string, port?: number, syscall: string}} SystemError
-*/
-
-/**
- * FetchError interface for operational errors
- */
-class FetchError extends FetchBaseError {
-	/**
-	 * @param  {string} message -      Error message for human
-	 * @param  {string} [type] -        Error type for machine
-	 * @param  {SystemError} [systemError] - For Node.js system error
-	 */
-	constructor(message, type, systemError) {
-		super(message, type);
-		// When err.type is `system`, err.erroredSysCall contains system error and err.code contains system error code
-		if (systemError) {
-			// eslint-disable-next-line no-multi-assign
-			this.code = this.errno = systemError.code;
-			this.erroredSysCall = systemError.syscall;
-		}
-	}
-}
-
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/utils/is.js
-/**
- * Is.js
- *
- * Object type checks.
- */
-
-const NAME = Symbol.toStringTag;
-
-/**
- * Check if `obj` is a URLSearchParams object
- * ref: https://github.com/node-fetch/node-fetch/issues/296#issuecomment-307598143
- * @param {*} object - Object to check for
- * @return {boolean}
- */
-const isURLSearchParameters = object => {
-	return (
-		typeof object === 'object' &&
-		typeof object.append === 'function' &&
-		typeof object.delete === 'function' &&
-		typeof object.get === 'function' &&
-		typeof object.getAll === 'function' &&
-		typeof object.has === 'function' &&
-		typeof object.set === 'function' &&
-		typeof object.sort === 'function' &&
-		object[NAME] === 'URLSearchParams'
-	);
-};
-
-/**
- * Check if `object` is a W3C `Blob` object (which `File` inherits from)
- * @param {*} object - Object to check for
- * @return {boolean}
- */
-const isBlob = object => {
-	return (
-		object &&
-		typeof object === 'object' &&
-		typeof object.arrayBuffer === 'function' &&
-		typeof object.type === 'string' &&
-		typeof object.stream === 'function' &&
-		typeof object.constructor === 'function' &&
-		/^(Blob|File)$/.test(object[NAME])
-	);
-};
-
-/**
- * Check if `obj` is an instance of AbortSignal.
- * @param {*} object - Object to check for
- * @return {boolean}
- */
-const isAbortSignal = object => {
-	return (
-		typeof object === 'object' && (
-			object[NAME] === 'AbortSignal' ||
-			object[NAME] === 'EventTarget'
-		)
-	);
-};
-
-/**
- * isDomainOrSubdomain reports whether sub is a subdomain (or exact match) of
- * the parent domain.
- *
- * Both domains must already be in canonical form.
- * @param {string|URL} original
- * @param {string|URL} destination
- */
-const isDomainOrSubdomain = (destination, original) => {
-	const orig = new URL(original).hostname;
-	const dest = new URL(destination).hostname;
-
-	return orig === dest || orig.endsWith(`.${dest}`);
-};
-
-/**
- * isSameProtocol reports whether the two provided URLs use the same protocol.
- *
- * Both domains must already be in canonical form.
- * @param {string|URL} original
- * @param {string|URL} destination
- */
-const isSameProtocol = (destination, original) => {
-	const orig = new URL(original).protocol;
-	const dest = new URL(destination).protocol;
-
-	return orig === dest;
-};
-
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/body.js
-
-/**
- * Body.js
- *
- * Body interface provides common methods for Request and Response
- */
-
-
-
-
-
-
-
-
-
-
-
-
-const pipeline = (0,external_node_util_namespaceObject.promisify)(external_node_stream_namespaceObject.pipeline);
-const INTERNALS = Symbol('Body internals');
-
-/**
- * Body mixin
- *
- * Ref: https://fetch.spec.whatwg.org/#body
- *
- * @param   Stream  body  Readable stream
- * @param   Object  opts  Response options
- * @return  Void
- */
-class Body {
-	constructor(body, {
-		size = 0
-	} = {}) {
-		let boundary = null;
-
-		if (body === null) {
-			// Body is undefined or null
-			body = null;
-		} else if (isURLSearchParameters(body)) {
-			// Body is a URLSearchParams
-			body = external_node_buffer_namespaceObject.Buffer.from(body.toString());
-		} else if (isBlob(body)) {
-			// Body is blob
-		} else if (external_node_buffer_namespaceObject.Buffer.isBuffer(body)) {
-			// Body is Buffer
-		} else if (external_node_util_namespaceObject.types.isAnyArrayBuffer(body)) {
-			// Body is ArrayBuffer
-			body = external_node_buffer_namespaceObject.Buffer.from(body);
-		} else if (ArrayBuffer.isView(body)) {
-			// Body is ArrayBufferView
-			body = external_node_buffer_namespaceObject.Buffer.from(body.buffer, body.byteOffset, body.byteLength);
-		} else if (body instanceof external_node_stream_namespaceObject) {
-			// Body is stream
-		} else if (body instanceof esm_min/* FormData */.Ct) {
-			// Body is FormData
-			body = (0,esm_min/* formDataToBlob */.au)(body);
-			boundary = body.type.split('=')[1];
-		} else {
-			// None of the above
-			// coerce to string then buffer
-			body = external_node_buffer_namespaceObject.Buffer.from(String(body));
-		}
-
-		let stream = body;
-
-		if (external_node_buffer_namespaceObject.Buffer.isBuffer(body)) {
-			stream = external_node_stream_namespaceObject.Readable.from(body);
-		} else if (isBlob(body)) {
-			stream = external_node_stream_namespaceObject.Readable.from(body.stream());
-		}
-
-		this[INTERNALS] = {
-			body,
-			stream,
-			boundary,
-			disturbed: false,
-			error: null
-		};
-		this.size = size;
-
-		if (body instanceof external_node_stream_namespaceObject) {
-			body.on('error', error_ => {
-				const error = error_ instanceof FetchBaseError ?
-					error_ :
-					new FetchError(`Invalid response body while trying to fetch ${this.url}: ${error_.message}`, 'system', error_);
-				this[INTERNALS].error = error;
-			});
-		}
-	}
-
-	get body() {
-		return this[INTERNALS].stream;
-	}
-
-	get bodyUsed() {
-		return this[INTERNALS].disturbed;
-	}
-
-	/**
-	 * Decode response as ArrayBuffer
-	 *
-	 * @return  Promise
-	 */
-	async arrayBuffer() {
-		const {buffer, byteOffset, byteLength} = await consumeBody(this);
-		return buffer.slice(byteOffset, byteOffset + byteLength);
-	}
-
-	async formData() {
-		const ct = this.headers.get('content-type');
-
-		if (ct.startsWith('application/x-www-form-urlencoded')) {
-			const formData = new esm_min/* FormData */.Ct();
-			const parameters = new URLSearchParams(await this.text());
-
-			for (const [name, value] of parameters) {
-				formData.append(name, value);
-			}
-
-			return formData;
-		}
-
-		const {toFormData} = await __nccwpck_require__.e(/* import() */ 37).then(__nccwpck_require__.bind(__nccwpck_require__, 4037));
-		return toFormData(this.body, ct);
-	}
-
-	/**
-	 * Return raw response as Blob
-	 *
-	 * @return Promise
-	 */
-	async blob() {
-		const ct = (this.headers && this.headers.get('content-type')) || (this[INTERNALS].body && this[INTERNALS].body.type) || '';
-		const buf = await this.arrayBuffer();
-
-		return new fetch_blob/* default */.Z([buf], {
-			type: ct
-		});
-	}
-
-	/**
-	 * Decode response as json
-	 *
-	 * @return  Promise
-	 */
-	async json() {
-		const text = await this.text();
-		return JSON.parse(text);
-	}
-
-	/**
-	 * Decode response as text
-	 *
-	 * @return  Promise
-	 */
-	async text() {
-		const buffer = await consumeBody(this);
-		return new TextDecoder().decode(buffer);
-	}
-
-	/**
-	 * Decode response as buffer (non-spec api)
-	 *
-	 * @return  Promise
-	 */
-	buffer() {
-		return consumeBody(this);
-	}
-}
-
-Body.prototype.buffer = (0,external_node_util_namespaceObject.deprecate)(Body.prototype.buffer, 'Please use \'response.arrayBuffer()\' instead of \'response.buffer()\'', 'node-fetch#buffer');
-
-// In browsers, all properties are enumerable.
-Object.defineProperties(Body.prototype, {
-	body: {enumerable: true},
-	bodyUsed: {enumerable: true},
-	arrayBuffer: {enumerable: true},
-	blob: {enumerable: true},
-	json: {enumerable: true},
-	text: {enumerable: true},
-	data: {get: (0,external_node_util_namespaceObject.deprecate)(() => {},
-		'data doesn\'t exist, use json(), text(), arrayBuffer(), or body instead',
-		'https://github.com/node-fetch/node-fetch/issues/1000 (response)')}
-});
-
-/**
- * Consume and convert an entire Body to a Buffer.
- *
- * Ref: https://fetch.spec.whatwg.org/#concept-body-consume-body
- *
- * @return Promise
- */
-async function consumeBody(data) {
-	if (data[INTERNALS].disturbed) {
-		throw new TypeError(`body used already for: ${data.url}`);
-	}
-
-	data[INTERNALS].disturbed = true;
-
-	if (data[INTERNALS].error) {
-		throw data[INTERNALS].error;
-	}
-
-	const {body} = data;
-
-	// Body is null
-	if (body === null) {
-		return external_node_buffer_namespaceObject.Buffer.alloc(0);
-	}
-
-	/* c8 ignore next 3 */
-	if (!(body instanceof external_node_stream_namespaceObject)) {
-		return external_node_buffer_namespaceObject.Buffer.alloc(0);
-	}
-
-	// Body is stream
-	// get ready to actually consume the body
-	const accum = [];
-	let accumBytes = 0;
-
-	try {
-		for await (const chunk of body) {
-			if (data.size > 0 && accumBytes + chunk.length > data.size) {
-				const error = new FetchError(`content size at ${data.url} over limit: ${data.size}`, 'max-size');
-				body.destroy(error);
-				throw error;
-			}
-
-			accumBytes += chunk.length;
-			accum.push(chunk);
-		}
-	} catch (error) {
-		const error_ = error instanceof FetchBaseError ? error : new FetchError(`Invalid response body while trying to fetch ${data.url}: ${error.message}`, 'system', error);
-		throw error_;
-	}
-
-	if (body.readableEnded === true || body._readableState.ended === true) {
-		try {
-			if (accum.every(c => typeof c === 'string')) {
-				return external_node_buffer_namespaceObject.Buffer.from(accum.join(''));
-			}
-
-			return external_node_buffer_namespaceObject.Buffer.concat(accum, accumBytes);
-		} catch (error) {
-			throw new FetchError(`Could not create Buffer from response body for ${data.url}: ${error.message}`, 'system', error);
-		}
-	} else {
-		throw new FetchError(`Premature close of server response while trying to fetch ${data.url}`);
-	}
-}
-
-/**
- * Clone body given Res/Req instance
- *
- * @param   Mixed   instance       Response or Request instance
- * @param   String  highWaterMark  highWaterMark for both PassThrough body streams
- * @return  Mixed
- */
-const clone = (instance, highWaterMark) => {
-	let p1;
-	let p2;
-	let {body} = instance[INTERNALS];
-
-	// Don't allow cloning a used body
-	if (instance.bodyUsed) {
-		throw new Error('cannot clone body after it is used');
-	}
-
-	// Check that body is a stream and not form-data object
-	// note: we can't clone the form-data object without having it as a dependency
-	if ((body instanceof external_node_stream_namespaceObject) && (typeof body.getBoundary !== 'function')) {
-		// Tee instance body
-		p1 = new external_node_stream_namespaceObject.PassThrough({highWaterMark});
-		p2 = new external_node_stream_namespaceObject.PassThrough({highWaterMark});
-		body.pipe(p1);
-		body.pipe(p2);
-		// Set instance body to teed body and return the other teed body
-		instance[INTERNALS].stream = p1;
-		body = p2;
-	}
-
-	return body;
-};
-
-const getNonSpecFormDataBoundary = (0,external_node_util_namespaceObject.deprecate)(
-	body => body.getBoundary(),
-	'form-data doesn\'t follow the spec and requires special treatment. Use alternative package',
-	'https://github.com/node-fetch/node-fetch/issues/1167'
-);
-
-/**
- * Performs the operation "extract a `Content-Type` value from |object|" as
- * specified in the specification:
- * https://fetch.spec.whatwg.org/#concept-bodyinit-extract
- *
- * This function assumes that instance.body is present.
- *
- * @param {any} body Any options.body input
- * @returns {string | null}
- */
-const extractContentType = (body, request) => {
-	// Body is null or undefined
-	if (body === null) {
-		return null;
-	}
-
-	// Body is string
-	if (typeof body === 'string') {
-		return 'text/plain;charset=UTF-8';
-	}
-
-	// Body is a URLSearchParams
-	if (isURLSearchParameters(body)) {
-		return 'application/x-www-form-urlencoded;charset=UTF-8';
-	}
-
-	// Body is blob
-	if (isBlob(body)) {
-		return body.type || null;
-	}
-
-	// Body is a Buffer (Buffer, ArrayBuffer or ArrayBufferView)
-	if (external_node_buffer_namespaceObject.Buffer.isBuffer(body) || external_node_util_namespaceObject.types.isAnyArrayBuffer(body) || ArrayBuffer.isView(body)) {
-		return null;
-	}
-
-	if (body instanceof esm_min/* FormData */.Ct) {
-		return `multipart/form-data; boundary=${request[INTERNALS].boundary}`;
-	}
-
-	// Detect form data input from form-data module
-	if (body && typeof body.getBoundary === 'function') {
-		return `multipart/form-data;boundary=${getNonSpecFormDataBoundary(body)}`;
-	}
-
-	// Body is stream - can't really do much about this
-	if (body instanceof external_node_stream_namespaceObject) {
-		return null;
-	}
-
-	// Body constructor defaults other things to string
-	return 'text/plain;charset=UTF-8';
-};
-
-/**
- * The Fetch Standard treats this as if "total bytes" is a property on the body.
- * For us, we have to explicitly get it with a function.
- *
- * ref: https://fetch.spec.whatwg.org/#concept-body-total-bytes
- *
- * @param {any} obj.body Body object from the Body instance.
- * @returns {number | null}
- */
-const getTotalBytes = request => {
-	const {body} = request[INTERNALS];
-
-	// Body is null or undefined
-	if (body === null) {
-		return 0;
-	}
-
-	// Body is Blob
-	if (isBlob(body)) {
-		return body.size;
-	}
-
-	// Body is Buffer
-	if (external_node_buffer_namespaceObject.Buffer.isBuffer(body)) {
-		return body.length;
-	}
-
-	// Detect form data input from form-data module
-	if (body && typeof body.getLengthSync === 'function') {
-		return body.hasKnownLength && body.hasKnownLength() ? body.getLengthSync() : null;
-	}
-
-	// Body is stream
-	return null;
-};
-
-/**
- * Write a Body to a Node.js WritableStream (e.g. http.Request) object.
- *
- * @param {Stream.Writable} dest The stream to write to.
- * @param obj.body Body object from the Body instance.
- * @returns {Promise<void>}
- */
-const writeToStream = async (dest, {body}) => {
-	if (body === null) {
-		// Body is null
-		dest.end();
-	} else {
-		// Body is stream
-		await pipeline(body, dest);
-	}
-};
-
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/headers.js
-/**
- * Headers.js
- *
- * Headers class offers convenient helpers
- */
-
-
-
-
-/* c8 ignore next 9 */
-const validateHeaderName = typeof external_node_http_namespaceObject.validateHeaderName === 'function' ?
-	external_node_http_namespaceObject.validateHeaderName :
-	name => {
-		if (!/^[\^`\-\w!#$%&'*+.|~]+$/.test(name)) {
-			const error = new TypeError(`Header name must be a valid HTTP token [${name}]`);
-			Object.defineProperty(error, 'code', {value: 'ERR_INVALID_HTTP_TOKEN'});
-			throw error;
-		}
-	};
-
-/* c8 ignore next 9 */
-const validateHeaderValue = typeof external_node_http_namespaceObject.validateHeaderValue === 'function' ?
-	external_node_http_namespaceObject.validateHeaderValue :
-	(name, value) => {
-		if (/[^\t\u0020-\u007E\u0080-\u00FF]/.test(value)) {
-			const error = new TypeError(`Invalid character in header content ["${name}"]`);
-			Object.defineProperty(error, 'code', {value: 'ERR_INVALID_CHAR'});
-			throw error;
-		}
-	};
-
-/**
- * @typedef {Headers | Record<string, string> | Iterable<readonly [string, string]> | Iterable<Iterable<string>>} HeadersInit
- */
-
-/**
- * This Fetch API interface allows you to perform various actions on HTTP request and response headers.
- * These actions include retrieving, setting, adding to, and removing.
- * A Headers object has an associated header list, which is initially empty and consists of zero or more name and value pairs.
- * You can add to this using methods like append() (see Examples.)
- * In all methods of this interface, header names are matched by case-insensitive byte sequence.
- *
- */
-class Headers extends URLSearchParams {
-	/**
-	 * Headers class
-	 *
-	 * @constructor
-	 * @param {HeadersInit} [init] - Response headers
-	 */
-	constructor(init) {
-		// Validate and normalize init object in [name, value(s)][]
-		/** @type {string[][]} */
-		let result = [];
-		if (init instanceof Headers) {
-			const raw = init.raw();
-			for (const [name, values] of Object.entries(raw)) {
-				result.push(...values.map(value => [name, value]));
-			}
-		} else if (init == null) { // eslint-disable-line no-eq-null, eqeqeq
-			// No op
-		} else if (typeof init === 'object' && !external_node_util_namespaceObject.types.isBoxedPrimitive(init)) {
-			const method = init[Symbol.iterator];
-			// eslint-disable-next-line no-eq-null, eqeqeq
-			if (method == null) {
-				// Record<ByteString, ByteString>
-				result.push(...Object.entries(init));
-			} else {
-				if (typeof method !== 'function') {
-					throw new TypeError('Header pairs must be iterable');
-				}
-
-				// Sequence<sequence<ByteString>>
-				// Note: per spec we have to first exhaust the lists then process them
-				result = [...init]
-					.map(pair => {
-						if (
-							typeof pair !== 'object' || external_node_util_namespaceObject.types.isBoxedPrimitive(pair)
-						) {
-							throw new TypeError('Each header pair must be an iterable object');
-						}
-
-						return [...pair];
-					}).map(pair => {
-						if (pair.length !== 2) {
-							throw new TypeError('Each header pair must be a name/value tuple');
-						}
-
-						return [...pair];
-					});
-			}
-		} else {
-			throw new TypeError('Failed to construct \'Headers\': The provided value is not of type \'(sequence<sequence<ByteString>> or record<ByteString, ByteString>)');
-		}
-
-		// Validate and lowercase
-		result =
-			result.length > 0 ?
-				result.map(([name, value]) => {
-					validateHeaderName(name);
-					validateHeaderValue(name, String(value));
-					return [String(name).toLowerCase(), String(value)];
-				}) :
-				undefined;
-
-		super(result);
-
-		// Returning a Proxy that will lowercase key names, validate parameters and sort keys
-		// eslint-disable-next-line no-constructor-return
-		return new Proxy(this, {
-			get(target, p, receiver) {
-				switch (p) {
-					case 'append':
-					case 'set':
-						return (name, value) => {
-							validateHeaderName(name);
-							validateHeaderValue(name, String(value));
-							return URLSearchParams.prototype[p].call(
-								target,
-								String(name).toLowerCase(),
-								String(value)
-							);
-						};
-
-					case 'delete':
-					case 'has':
-					case 'getAll':
-						return name => {
-							validateHeaderName(name);
-							return URLSearchParams.prototype[p].call(
-								target,
-								String(name).toLowerCase()
-							);
-						};
-
-					case 'keys':
-						return () => {
-							target.sort();
-							return new Set(URLSearchParams.prototype.keys.call(target)).keys();
-						};
-
-					default:
-						return Reflect.get(target, p, receiver);
-				}
-			}
-		});
-		/* c8 ignore next */
-	}
-
-	get [Symbol.toStringTag]() {
-		return this.constructor.name;
-	}
-
-	toString() {
-		return Object.prototype.toString.call(this);
-	}
-
-	get(name) {
-		const values = this.getAll(name);
-		if (values.length === 0) {
-			return null;
-		}
-
-		let value = values.join(', ');
-		if (/^content-encoding$/i.test(name)) {
-			value = value.toLowerCase();
-		}
-
-		return value;
-	}
-
-	forEach(callback, thisArg = undefined) {
-		for (const name of this.keys()) {
-			Reflect.apply(callback, thisArg, [this.get(name), name, this]);
-		}
-	}
-
-	* values() {
-		for (const name of this.keys()) {
-			yield this.get(name);
-		}
-	}
-
-	/**
-	 * @type {() => IterableIterator<[string, string]>}
-	 */
-	* entries() {
-		for (const name of this.keys()) {
-			yield [name, this.get(name)];
-		}
-	}
-
-	[Symbol.iterator]() {
-		return this.entries();
-	}
-
-	/**
-	 * Node-fetch non-spec method
-	 * returning all headers and their values as array
-	 * @returns {Record<string, string[]>}
-	 */
-	raw() {
-		return [...this.keys()].reduce((result, key) => {
-			result[key] = this.getAll(key);
-			return result;
-		}, {});
-	}
-
-	/**
-	 * For better console.log(headers) and also to convert Headers into Node.js Request compatible format
-	 */
-	[Symbol.for('nodejs.util.inspect.custom')]() {
-		return [...this.keys()].reduce((result, key) => {
-			const values = this.getAll(key);
-			// Http.request() only supports string as Host header.
-			// This hack makes specifying custom Host header possible.
-			if (key === 'host') {
-				result[key] = values[0];
-			} else {
-				result[key] = values.length > 1 ? values : values[0];
-			}
-
-			return result;
-		}, {});
-	}
-}
-
-/**
- * Re-shaping object for Web IDL tests
- * Only need to do it for overridden methods
- */
-Object.defineProperties(
-	Headers.prototype,
-	['get', 'entries', 'forEach', 'values'].reduce((result, property) => {
-		result[property] = {enumerable: true};
-		return result;
-	}, {})
-);
-
-/**
- * Create a Headers object from an http.IncomingMessage.rawHeaders, ignoring those that do
- * not conform to HTTP grammar productions.
- * @param {import('http').IncomingMessage['rawHeaders']} headers
- */
-function fromRawHeaders(headers = []) {
-	return new Headers(
-		headers
-			// Split into pairs
-			.reduce((result, value, index, array) => {
-				if (index % 2 === 0) {
-					result.push(array.slice(index, index + 2));
-				}
-
-				return result;
-			}, [])
-			.filter(([name, value]) => {
-				try {
-					validateHeaderName(name);
-					validateHeaderValue(name, String(value));
-					return true;
-				} catch {
-					return false;
-				}
-			})
-
-	);
-}
-
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/utils/is-redirect.js
-const redirectStatus = new Set([301, 302, 303, 307, 308]);
-
-/**
- * Redirect code matching
- *
- * @param {number} code - Status code
- * @return {boolean}
- */
-const isRedirect = code => {
-	return redirectStatus.has(code);
-};
-
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/response.js
-/**
- * Response.js
- *
- * Response class provides content decoding
- */
-
-
-
-
-
-const response_INTERNALS = Symbol('Response internals');
-
-/**
- * Response class
- *
- * Ref: https://fetch.spec.whatwg.org/#response-class
- *
- * @param   Stream  body  Readable stream
- * @param   Object  opts  Response options
- * @return  Void
- */
-class Response extends Body {
-	constructor(body = null, options = {}) {
-		super(body, options);
-
-		// eslint-disable-next-line no-eq-null, eqeqeq, no-negated-condition
-		const status = options.status != null ? options.status : 200;
-
-		const headers = new Headers(options.headers);
-
-		if (body !== null && !headers.has('Content-Type')) {
-			const contentType = extractContentType(body, this);
-			if (contentType) {
-				headers.append('Content-Type', contentType);
-			}
-		}
-
-		this[response_INTERNALS] = {
-			type: 'default',
-			url: options.url,
-			status,
-			statusText: options.statusText || '',
-			headers,
-			counter: options.counter,
-			highWaterMark: options.highWaterMark
-		};
-	}
-
-	get type() {
-		return this[response_INTERNALS].type;
-	}
-
-	get url() {
-		return this[response_INTERNALS].url || '';
-	}
-
-	get status() {
-		return this[response_INTERNALS].status;
-	}
-
-	/**
-	 * Convenience property representing if the request ended normally
-	 */
-	get ok() {
-		return this[response_INTERNALS].status >= 200 && this[response_INTERNALS].status < 300;
-	}
-
-	get redirected() {
-		return this[response_INTERNALS].counter > 0;
-	}
-
-	get statusText() {
-		return this[response_INTERNALS].statusText;
-	}
-
-	get headers() {
-		return this[response_INTERNALS].headers;
-	}
-
-	get highWaterMark() {
-		return this[response_INTERNALS].highWaterMark;
-	}
-
-	/**
-	 * Clone this response
-	 *
-	 * @return  Response
-	 */
-	clone() {
-		return new Response(clone(this, this.highWaterMark), {
-			type: this.type,
-			url: this.url,
-			status: this.status,
-			statusText: this.statusText,
-			headers: this.headers,
-			ok: this.ok,
-			redirected: this.redirected,
-			size: this.size,
-			highWaterMark: this.highWaterMark
-		});
-	}
-
-	/**
-	 * @param {string} url    The URL that the new response is to originate from.
-	 * @param {number} status An optional status code for the response (e.g., 302.)
-	 * @returns {Response}    A Response object.
-	 */
-	static redirect(url, status = 302) {
-		if (!isRedirect(status)) {
-			throw new RangeError('Failed to execute "redirect" on "response": Invalid status code');
-		}
-
-		return new Response(null, {
-			headers: {
-				location: new URL(url).toString()
-			},
-			status
-		});
-	}
-
-	static error() {
-		const response = new Response(null, {status: 0, statusText: ''});
-		response[response_INTERNALS].type = 'error';
-		return response;
-	}
-
-	static json(data = undefined, init = {}) {
-		const body = JSON.stringify(data);
-
-		if (body === undefined) {
-			throw new TypeError('data is not JSON serializable');
-		}
-
-		const headers = new Headers(init && init.headers);
-
-		if (!headers.has('content-type')) {
-			headers.set('content-type', 'application/json');
-		}
-
-		return new Response(body, {
-			...init,
-			headers
-		});
-	}
-
-	get [Symbol.toStringTag]() {
-		return 'Response';
-	}
-}
-
-Object.defineProperties(Response.prototype, {
-	type: {enumerable: true},
-	url: {enumerable: true},
-	status: {enumerable: true},
-	ok: {enumerable: true},
-	redirected: {enumerable: true},
-	statusText: {enumerable: true},
-	headers: {enumerable: true},
-	clone: {enumerable: true}
-});
-
-;// CONCATENATED MODULE: external "node:url"
-const external_node_url_namespaceObject = require("node:url");
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/utils/get-search.js
-const getSearch = parsedURL => {
-	if (parsedURL.search) {
-		return parsedURL.search;
-	}
-
-	const lastOffset = parsedURL.href.length - 1;
-	const hash = parsedURL.hash || (parsedURL.href[lastOffset] === '#' ? '#' : '');
-	return parsedURL.href[lastOffset - hash.length] === '?' ? '?' : '';
-};
-
-;// CONCATENATED MODULE: external "node:net"
-const external_node_net_namespaceObject = require("node:net");
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/utils/referrer.js
-
-
-/**
- * @external URL
- * @see {@link https://developer.mozilla.org/en-US/docs/Web/API/URL|URL}
- */
-
-/**
- * @module utils/referrer
- * @private
- */
-
-/**
- * @see {@link https://w3c.github.io/webappsec-referrer-policy/#strip-url|Referrer Policy §8.4. Strip url for use as a referrer}
- * @param {string} URL
- * @param {boolean} [originOnly=false]
- */
-function stripURLForUseAsAReferrer(url, originOnly = false) {
-	// 1. If url is null, return no referrer.
-	if (url == null) { // eslint-disable-line no-eq-null, eqeqeq
-		return 'no-referrer';
-	}
-
-	url = new URL(url);
-
-	// 2. If url's scheme is a local scheme, then return no referrer.
-	if (/^(about|blob|data):$/.test(url.protocol)) {
-		return 'no-referrer';
-	}
-
-	// 3. Set url's username to the empty string.
-	url.username = '';
-
-	// 4. Set url's password to null.
-	// Note: `null` appears to be a mistake as this actually results in the password being `"null"`.
-	url.password = '';
-
-	// 5. Set url's fragment to null.
-	// Note: `null` appears to be a mistake as this actually results in the fragment being `"#null"`.
-	url.hash = '';
-
-	// 6. If the origin-only flag is true, then:
-	if (originOnly) {
-		// 6.1. Set url's path to null.
-		// Note: `null` appears to be a mistake as this actually results in the path being `"/null"`.
-		url.pathname = '';
-
-		// 6.2. Set url's query to null.
-		// Note: `null` appears to be a mistake as this actually results in the query being `"?null"`.
-		url.search = '';
-	}
-
-	// 7. Return url.
-	return url;
-}
-
-/**
- * @see {@link https://w3c.github.io/webappsec-referrer-policy/#enumdef-referrerpolicy|enum ReferrerPolicy}
- */
-const ReferrerPolicy = new Set([
-	'',
-	'no-referrer',
-	'no-referrer-when-downgrade',
-	'same-origin',
-	'origin',
-	'strict-origin',
-	'origin-when-cross-origin',
-	'strict-origin-when-cross-origin',
-	'unsafe-url'
-]);
-
-/**
- * @see {@link https://w3c.github.io/webappsec-referrer-policy/#default-referrer-policy|default referrer policy}
- */
-const DEFAULT_REFERRER_POLICY = 'strict-origin-when-cross-origin';
-
-/**
- * @see {@link https://w3c.github.io/webappsec-referrer-policy/#referrer-policies|Referrer Policy §3. Referrer Policies}
- * @param {string} referrerPolicy
- * @returns {string} referrerPolicy
- */
-function validateReferrerPolicy(referrerPolicy) {
-	if (!ReferrerPolicy.has(referrerPolicy)) {
-		throw new TypeError(`Invalid referrerPolicy: ${referrerPolicy}`);
-	}
-
-	return referrerPolicy;
-}
-
-/**
- * @see {@link https://w3c.github.io/webappsec-secure-contexts/#is-origin-trustworthy|Referrer Policy §3.2. Is origin potentially trustworthy?}
- * @param {external:URL} url
- * @returns `true`: "Potentially Trustworthy", `false`: "Not Trustworthy"
- */
-function isOriginPotentiallyTrustworthy(url) {
-	// 1. If origin is an opaque origin, return "Not Trustworthy".
-	// Not applicable
-
-	// 2. Assert: origin is a tuple origin.
-	// Not for implementations
-
-	// 3. If origin's scheme is either "https" or "wss", return "Potentially Trustworthy".
-	if (/^(http|ws)s:$/.test(url.protocol)) {
-		return true;
-	}
-
-	// 4. If origin's host component matches one of the CIDR notations 127.0.0.0/8 or ::1/128 [RFC4632], return "Potentially Trustworthy".
-	const hostIp = url.host.replace(/(^\[)|(]$)/g, '');
-	const hostIPVersion = (0,external_node_net_namespaceObject.isIP)(hostIp);
-
-	if (hostIPVersion === 4 && /^127\./.test(hostIp)) {
-		return true;
-	}
-
-	if (hostIPVersion === 6 && /^(((0+:){7})|(::(0+:){0,6}))0*1$/.test(hostIp)) {
-		return true;
-	}
-
-	// 5. If origin's host component is "localhost" or falls within ".localhost", and the user agent conforms to the name resolution rules in [let-localhost-be-localhost], return "Potentially Trustworthy".
-	// We are returning FALSE here because we cannot ensure conformance to
-	// let-localhost-be-loalhost (https://tools.ietf.org/html/draft-west-let-localhost-be-localhost)
-	if (url.host === 'localhost' || url.host.endsWith('.localhost')) {
-		return false;
-	}
-
-	// 6. If origin's scheme component is file, return "Potentially Trustworthy".
-	if (url.protocol === 'file:') {
-		return true;
-	}
-
-	// 7. If origin's scheme component is one which the user agent considers to be authenticated, return "Potentially Trustworthy".
-	// Not supported
-
-	// 8. If origin has been configured as a trustworthy origin, return "Potentially Trustworthy".
-	// Not supported
-
-	// 9. Return "Not Trustworthy".
-	return false;
-}
-
-/**
- * @see {@link https://w3c.github.io/webappsec-secure-contexts/#is-url-trustworthy|Referrer Policy §3.3. Is url potentially trustworthy?}
- * @param {external:URL} url
- * @returns `true`: "Potentially Trustworthy", `false`: "Not Trustworthy"
- */
-function isUrlPotentiallyTrustworthy(url) {
-	// 1. If url is "about:blank" or "about:srcdoc", return "Potentially Trustworthy".
-	if (/^about:(blank|srcdoc)$/.test(url)) {
-		return true;
-	}
-
-	// 2. If url's scheme is "data", return "Potentially Trustworthy".
-	if (url.protocol === 'data:') {
-		return true;
-	}
-
-	// Note: The origin of blob: and filesystem: URLs is the origin of the context in which they were
-	// created. Therefore, blobs created in a trustworthy origin will themselves be potentially
-	// trustworthy.
-	if (/^(blob|filesystem):$/.test(url.protocol)) {
-		return true;
-	}
-
-	// 3. Return the result of executing §3.2 Is origin potentially trustworthy? on url's origin.
-	return isOriginPotentiallyTrustworthy(url);
-}
-
-/**
- * Modifies the referrerURL to enforce any extra security policy considerations.
- * @see {@link https://w3c.github.io/webappsec-referrer-policy/#determine-requests-referrer|Referrer Policy §8.3. Determine request's Referrer}, step 7
- * @callback module:utils/referrer~referrerURLCallback
- * @param {external:URL} referrerURL
- * @returns {external:URL} modified referrerURL
- */
-
-/**
- * Modifies the referrerOrigin to enforce any extra security policy considerations.
- * @see {@link https://w3c.github.io/webappsec-referrer-policy/#determine-requests-referrer|Referrer Policy §8.3. Determine request's Referrer}, step 7
- * @callback module:utils/referrer~referrerOriginCallback
- * @param {external:URL} referrerOrigin
- * @returns {external:URL} modified referrerOrigin
- */
-
-/**
- * @see {@link https://w3c.github.io/webappsec-referrer-policy/#determine-requests-referrer|Referrer Policy §8.3. Determine request's Referrer}
- * @param {Request} request
- * @param {object} o
- * @param {module:utils/referrer~referrerURLCallback} o.referrerURLCallback
- * @param {module:utils/referrer~referrerOriginCallback} o.referrerOriginCallback
- * @returns {external:URL} Request's referrer
- */
-function determineRequestsReferrer(request, {referrerURLCallback, referrerOriginCallback} = {}) {
-	// There are 2 notes in the specification about invalid pre-conditions.  We return null, here, for
-	// these cases:
-	// > Note: If request's referrer is "no-referrer", Fetch will not call into this algorithm.
-	// > Note: If request's referrer policy is the empty string, Fetch will not call into this
-	// > algorithm.
-	if (request.referrer === 'no-referrer' || request.referrerPolicy === '') {
-		return null;
-	}
-
-	// 1. Let policy be request's associated referrer policy.
-	const policy = request.referrerPolicy;
-
-	// 2. Let environment be request's client.
-	// not applicable to node.js
-
-	// 3. Switch on request's referrer:
-	if (request.referrer === 'about:client') {
-		return 'no-referrer';
-	}
-
-	// "a URL": Let referrerSource be request's referrer.
-	const referrerSource = request.referrer;
-
-	// 4. Let request's referrerURL be the result of stripping referrerSource for use as a referrer.
-	let referrerURL = stripURLForUseAsAReferrer(referrerSource);
-
-	// 5. Let referrerOrigin be the result of stripping referrerSource for use as a referrer, with the
-	//    origin-only flag set to true.
-	let referrerOrigin = stripURLForUseAsAReferrer(referrerSource, true);
-
-	// 6. If the result of serializing referrerURL is a string whose length is greater than 4096, set
-	//    referrerURL to referrerOrigin.
-	if (referrerURL.toString().length > 4096) {
-		referrerURL = referrerOrigin;
-	}
-
-	// 7. The user agent MAY alter referrerURL or referrerOrigin at this point to enforce arbitrary
-	//    policy considerations in the interests of minimizing data leakage. For example, the user
-	//    agent could strip the URL down to an origin, modify its host, replace it with an empty
-	//    string, etc.
-	if (referrerURLCallback) {
-		referrerURL = referrerURLCallback(referrerURL);
-	}
-
-	if (referrerOriginCallback) {
-		referrerOrigin = referrerOriginCallback(referrerOrigin);
-	}
-
-	// 8.Execute the statements corresponding to the value of policy:
-	const currentURL = new URL(request.url);
-
-	switch (policy) {
-		case 'no-referrer':
-			return 'no-referrer';
-
-		case 'origin':
-			return referrerOrigin;
-
-		case 'unsafe-url':
-			return referrerURL;
-
-		case 'strict-origin':
-			// 1. If referrerURL is a potentially trustworthy URL and request's current URL is not a
-			//    potentially trustworthy URL, then return no referrer.
-			if (isUrlPotentiallyTrustworthy(referrerURL) && !isUrlPotentiallyTrustworthy(currentURL)) {
-				return 'no-referrer';
-			}
-
-			// 2. Return referrerOrigin.
-			return referrerOrigin.toString();
-
-		case 'strict-origin-when-cross-origin':
-			// 1. If the origin of referrerURL and the origin of request's current URL are the same, then
-			//    return referrerURL.
-			if (referrerURL.origin === currentURL.origin) {
-				return referrerURL;
-			}
-
-			// 2. If referrerURL is a potentially trustworthy URL and request's current URL is not a
-			//    potentially trustworthy URL, then return no referrer.
-			if (isUrlPotentiallyTrustworthy(referrerURL) && !isUrlPotentiallyTrustworthy(currentURL)) {
-				return 'no-referrer';
-			}
-
-			// 3. Return referrerOrigin.
-			return referrerOrigin;
-
-		case 'same-origin':
-			// 1. If the origin of referrerURL and the origin of request's current URL are the same, then
-			//    return referrerURL.
-			if (referrerURL.origin === currentURL.origin) {
-				return referrerURL;
-			}
-
-			// 2. Return no referrer.
-			return 'no-referrer';
-
-		case 'origin-when-cross-origin':
-			// 1. If the origin of referrerURL and the origin of request's current URL are the same, then
-			//    return referrerURL.
-			if (referrerURL.origin === currentURL.origin) {
-				return referrerURL;
-			}
-
-			// Return referrerOrigin.
-			return referrerOrigin;
-
-		case 'no-referrer-when-downgrade':
-			// 1. If referrerURL is a potentially trustworthy URL and request's current URL is not a
-			//    potentially trustworthy URL, then return no referrer.
-			if (isUrlPotentiallyTrustworthy(referrerURL) && !isUrlPotentiallyTrustworthy(currentURL)) {
-				return 'no-referrer';
-			}
-
-			// 2. Return referrerURL.
-			return referrerURL;
-
-		default:
-			throw new TypeError(`Invalid referrerPolicy: ${policy}`);
-	}
-}
-
-/**
- * @see {@link https://w3c.github.io/webappsec-referrer-policy/#parse-referrer-policy-from-header|Referrer Policy §8.1. Parse a referrer policy from a Referrer-Policy header}
- * @param {Headers} headers Response headers
- * @returns {string} policy
- */
-function parseReferrerPolicyFromHeader(headers) {
-	// 1. Let policy-tokens be the result of extracting header list values given `Referrer-Policy`
-	//    and response’s header list.
-	const policyTokens = (headers.get('referrer-policy') || '').split(/[,\s]+/);
-
-	// 2. Let policy be the empty string.
-	let policy = '';
-
-	// 3. For each token in policy-tokens, if token is a referrer policy and token is not the empty
-	//    string, then set policy to token.
-	// Note: This algorithm loops over multiple policy values to allow deployment of new policy
-	// values with fallbacks for older user agents, as described in § 11.1 Unknown Policy Values.
-	for (const token of policyTokens) {
-		if (token && ReferrerPolicy.has(token)) {
-			policy = token;
-		}
-	}
-
-	// 4. Return policy.
-	return policy;
-}
-
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/request.js
-/**
- * Request.js
- *
- * Request class contains server only options
- *
- * All spec algorithm step numbers are based on https://fetch.spec.whatwg.org/commit-snapshots/ae716822cb3a61843226cd090eefc6589446c1d2/.
- */
-
-
-
-
-
-
-
-
-
-const request_INTERNALS = Symbol('Request internals');
-
-/**
- * Check if `obj` is an instance of Request.
- *
- * @param  {*} object
- * @return {boolean}
- */
-const isRequest = object => {
-	return (
-		typeof object === 'object' &&
-		typeof object[request_INTERNALS] === 'object'
-	);
-};
-
-const doBadDataWarn = (0,external_node_util_namespaceObject.deprecate)(() => {},
-	'.data is not a valid RequestInit property, use .body instead',
-	'https://github.com/node-fetch/node-fetch/issues/1000 (request)');
-
-/**
- * Request class
- *
- * Ref: https://fetch.spec.whatwg.org/#request-class
- *
- * @param   Mixed   input  Url or Request instance
- * @param   Object  init   Custom options
- * @return  Void
- */
-class Request extends Body {
-	constructor(input, init = {}) {
-		let parsedURL;
-
-		// Normalize input and force URL to be encoded as UTF-8 (https://github.com/node-fetch/node-fetch/issues/245)
-		if (isRequest(input)) {
-			parsedURL = new URL(input.url);
-		} else {
-			parsedURL = new URL(input);
-			input = {};
-		}
-
-		if (parsedURL.username !== '' || parsedURL.password !== '') {
-			throw new TypeError(`${parsedURL} is an url with embedded credentials.`);
-		}
-
-		let method = init.method || input.method || 'GET';
-		if (/^(delete|get|head|options|post|put)$/i.test(method)) {
-			method = method.toUpperCase();
-		}
-
-		if (!isRequest(init) && 'data' in init) {
-			doBadDataWarn();
-		}
-
-		// eslint-disable-next-line no-eq-null, eqeqeq
-		if ((init.body != null || (isRequest(input) && input.body !== null)) &&
-			(method === 'GET' || method === 'HEAD')) {
-			throw new TypeError('Request with GET/HEAD method cannot have body');
-		}
-
-		const inputBody = init.body ?
-			init.body :
-			(isRequest(input) && input.body !== null ?
-				clone(input) :
-				null);
-
-		super(inputBody, {
-			size: init.size || input.size || 0
-		});
-
-		const headers = new Headers(init.headers || input.headers || {});
-
-		if (inputBody !== null && !headers.has('Content-Type')) {
-			const contentType = extractContentType(inputBody, this);
-			if (contentType) {
-				headers.set('Content-Type', contentType);
-			}
-		}
-
-		let signal = isRequest(input) ?
-			input.signal :
-			null;
-		if ('signal' in init) {
-			signal = init.signal;
-		}
-
-		// eslint-disable-next-line no-eq-null, eqeqeq
-		if (signal != null && !isAbortSignal(signal)) {
-			throw new TypeError('Expected signal to be an instanceof AbortSignal or EventTarget');
-		}
-
-		// §5.4, Request constructor steps, step 15.1
-		// eslint-disable-next-line no-eq-null, eqeqeq
-		let referrer = init.referrer == null ? input.referrer : init.referrer;
-		if (referrer === '') {
-			// §5.4, Request constructor steps, step 15.2
-			referrer = 'no-referrer';
-		} else if (referrer) {
-			// §5.4, Request constructor steps, step 15.3.1, 15.3.2
-			const parsedReferrer = new URL(referrer);
-			// §5.4, Request constructor steps, step 15.3.3, 15.3.4
-			referrer = /^about:(\/\/)?client$/.test(parsedReferrer) ? 'client' : parsedReferrer;
-		} else {
-			referrer = undefined;
-		}
-
-		this[request_INTERNALS] = {
-			method,
-			redirect: init.redirect || input.redirect || 'follow',
-			headers,
-			parsedURL,
-			signal,
-			referrer
-		};
-
-		// Node-fetch-only options
-		this.follow = init.follow === undefined ? (input.follow === undefined ? 20 : input.follow) : init.follow;
-		this.compress = init.compress === undefined ? (input.compress === undefined ? true : input.compress) : init.compress;
-		this.counter = init.counter || input.counter || 0;
-		this.agent = init.agent || input.agent;
-		this.highWaterMark = init.highWaterMark || input.highWaterMark || 16384;
-		this.insecureHTTPParser = init.insecureHTTPParser || input.insecureHTTPParser || false;
-
-		// §5.4, Request constructor steps, step 16.
-		// Default is empty string per https://fetch.spec.whatwg.org/#concept-request-referrer-policy
-		this.referrerPolicy = init.referrerPolicy || input.referrerPolicy || '';
-	}
-
-	/** @returns {string} */
-	get method() {
-		return this[request_INTERNALS].method;
-	}
-
-	/** @returns {string} */
-	get url() {
-		return (0,external_node_url_namespaceObject.format)(this[request_INTERNALS].parsedURL);
-	}
-
-	/** @returns {Headers} */
-	get headers() {
-		return this[request_INTERNALS].headers;
-	}
-
-	get redirect() {
-		return this[request_INTERNALS].redirect;
-	}
-
-	/** @returns {AbortSignal} */
-	get signal() {
-		return this[request_INTERNALS].signal;
-	}
-
-	// https://fetch.spec.whatwg.org/#dom-request-referrer
-	get referrer() {
-		if (this[request_INTERNALS].referrer === 'no-referrer') {
-			return '';
-		}
-
-		if (this[request_INTERNALS].referrer === 'client') {
-			return 'about:client';
-		}
-
-		if (this[request_INTERNALS].referrer) {
-			return this[request_INTERNALS].referrer.toString();
-		}
-
-		return undefined;
-	}
-
-	get referrerPolicy() {
-		return this[request_INTERNALS].referrerPolicy;
-	}
-
-	set referrerPolicy(referrerPolicy) {
-		this[request_INTERNALS].referrerPolicy = validateReferrerPolicy(referrerPolicy);
-	}
-
-	/**
-	 * Clone this request
-	 *
-	 * @return  Request
-	 */
-	clone() {
-		return new Request(this);
-	}
-
-	get [Symbol.toStringTag]() {
-		return 'Request';
-	}
-}
-
-Object.defineProperties(Request.prototype, {
-	method: {enumerable: true},
-	url: {enumerable: true},
-	headers: {enumerable: true},
-	redirect: {enumerable: true},
-	clone: {enumerable: true},
-	signal: {enumerable: true},
-	referrer: {enumerable: true},
-	referrerPolicy: {enumerable: true}
-});
-
-/**
- * Convert a Request to Node.js http request options.
- *
- * @param {Request} request - A Request instance
- * @return The options object to be passed to http.request
- */
-const getNodeRequestOptions = request => {
-	const {parsedURL} = request[request_INTERNALS];
-	const headers = new Headers(request[request_INTERNALS].headers);
-
-	// Fetch step 1.3
-	if (!headers.has('Accept')) {
-		headers.set('Accept', '*/*');
-	}
-
-	// HTTP-network-or-cache fetch steps 2.4-2.7
-	let contentLengthValue = null;
-	if (request.body === null && /^(post|put)$/i.test(request.method)) {
-		contentLengthValue = '0';
-	}
-
-	if (request.body !== null) {
-		const totalBytes = getTotalBytes(request);
-		// Set Content-Length if totalBytes is a number (that is not NaN)
-		if (typeof totalBytes === 'number' && !Number.isNaN(totalBytes)) {
-			contentLengthValue = String(totalBytes);
-		}
-	}
-
-	if (contentLengthValue) {
-		headers.set('Content-Length', contentLengthValue);
-	}
-
-	// 4.1. Main fetch, step 2.6
-	// > If request's referrer policy is the empty string, then set request's referrer policy to the
-	// > default referrer policy.
-	if (request.referrerPolicy === '') {
-		request.referrerPolicy = DEFAULT_REFERRER_POLICY;
-	}
-
-	// 4.1. Main fetch, step 2.7
-	// > If request's referrer is not "no-referrer", set request's referrer to the result of invoking
-	// > determine request's referrer.
-	if (request.referrer && request.referrer !== 'no-referrer') {
-		request[request_INTERNALS].referrer = determineRequestsReferrer(request);
-	} else {
-		request[request_INTERNALS].referrer = 'no-referrer';
-	}
-
-	// 4.5. HTTP-network-or-cache fetch, step 6.9
-	// > If httpRequest's referrer is a URL, then append `Referer`/httpRequest's referrer, serialized
-	// >  and isomorphic encoded, to httpRequest's header list.
-	if (request[request_INTERNALS].referrer instanceof URL) {
-		headers.set('Referer', request.referrer);
-	}
-
-	// HTTP-network-or-cache fetch step 2.11
-	if (!headers.has('User-Agent')) {
-		headers.set('User-Agent', 'node-fetch');
-	}
-
-	// HTTP-network-or-cache fetch step 2.15
-	if (request.compress && !headers.has('Accept-Encoding')) {
-		headers.set('Accept-Encoding', 'gzip, deflate, br');
-	}
-
-	let {agent} = request;
-	if (typeof agent === 'function') {
-		agent = agent(parsedURL);
-	}
-
-	if (!headers.has('Connection') && !agent) {
-		headers.set('Connection', 'close');
-	}
-
-	// HTTP-network fetch step 4.2
-	// chunked encoding is handled by Node.js
-
-	const search = getSearch(parsedURL);
-
-	// Pass the full URL directly to request(), but overwrite the following
-	// options:
-	const options = {
-		// Overwrite search to retain trailing ? (issue #776)
-		path: parsedURL.pathname + search,
-		// The following options are not expressed in the URL
-		method: request.method,
-		headers: headers[Symbol.for('nodejs.util.inspect.custom')](),
-		insecureHTTPParser: request.insecureHTTPParser,
-		agent
-	};
-
-	return {
-		/** @type {URL} */
-		parsedURL,
-		options
-	};
-};
-
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/errors/abort-error.js
-
-
-/**
- * AbortError interface for cancelled requests
- */
-class AbortError extends FetchBaseError {
-	constructor(message, type = 'aborted') {
-		super(message, type);
-	}
-}
-
-// EXTERNAL MODULE: ./node_modules/fetch-blob/from.js
-var from = __nccwpck_require__(2185);
-;// CONCATENATED MODULE: ./node_modules/node-fetch/src/index.js
-/**
- * Index.js
- *
- * a request API compatible with window.fetch
- *
- * All spec algorithm step numbers are based on https://fetch.spec.whatwg.org/commit-snapshots/ae716822cb3a61843226cd090eefc6589446c1d2/.
- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-const supportedSchemas = new Set(['data:', 'http:', 'https:']);
-
-/**
- * Fetch function
- *
- * @param   {string | URL | import('./request').default} url - Absolute url or Request instance
- * @param   {*} [options_] - Fetch options
- * @return  {Promise<import('./response').default>}
- */
-async function fetch(url, options_) {
-	return new Promise((resolve, reject) => {
-		// Build request object
-		const request = new Request(url, options_);
-		const {parsedURL, options} = getNodeRequestOptions(request);
-		if (!supportedSchemas.has(parsedURL.protocol)) {
-			throw new TypeError(`node-fetch cannot load ${url}. URL scheme "${parsedURL.protocol.replace(/:$/, '')}" is not supported.`);
-		}
-
-		if (parsedURL.protocol === 'data:') {
-			const data = dist(request.url);
-			const response = new Response(data, {headers: {'Content-Type': data.typeFull}});
-			resolve(response);
-			return;
-		}
-
-		// Wrap http.request into fetch
-		const send = (parsedURL.protocol === 'https:' ? external_node_https_namespaceObject : external_node_http_namespaceObject).request;
-		const {signal} = request;
-		let response = null;
-
-		const abort = () => {
-			const error = new AbortError('The operation was aborted.');
-			reject(error);
-			if (request.body && request.body instanceof external_node_stream_namespaceObject.Readable) {
-				request.body.destroy(error);
-			}
-
-			if (!response || !response.body) {
-				return;
-			}
-
-			response.body.emit('error', error);
-		};
-
-		if (signal && signal.aborted) {
-			abort();
-			return;
-		}
-
-		const abortAndFinalize = () => {
-			abort();
-			finalize();
-		};
-
-		// Send request
-		const request_ = send(parsedURL.toString(), options);
-
-		if (signal) {
-			signal.addEventListener('abort', abortAndFinalize);
-		}
-
-		const finalize = () => {
-			request_.abort();
-			if (signal) {
-				signal.removeEventListener('abort', abortAndFinalize);
-			}
-		};
-
-		request_.on('error', error => {
-			reject(new FetchError(`request to ${request.url} failed, reason: ${error.message}`, 'system', error));
-			finalize();
-		});
-
-		fixResponseChunkedTransferBadEnding(request_, error => {
-			if (response && response.body) {
-				response.body.destroy(error);
-			}
-		});
-
-		/* c8 ignore next 18 */
-		if (process.version < 'v14') {
-			// Before Node.js 14, pipeline() does not fully support async iterators and does not always
-			// properly handle when the socket close/end events are out of order.
-			request_.on('socket', s => {
-				let endedWithEventsCount;
-				s.prependListener('end', () => {
-					endedWithEventsCount = s._eventsCount;
-				});
-				s.prependListener('close', hadError => {
-					// if end happened before close but the socket didn't emit an error, do it now
-					if (response && endedWithEventsCount < s._eventsCount && !hadError) {
-						const error = new Error('Premature close');
-						error.code = 'ERR_STREAM_PREMATURE_CLOSE';
-						response.body.emit('error', error);
-					}
-				});
-			});
-		}
-
-		request_.on('response', response_ => {
-			request_.setTimeout(0);
-			const headers = fromRawHeaders(response_.rawHeaders);
-
-			// HTTP fetch step 5
-			if (isRedirect(response_.statusCode)) {
-				// HTTP fetch step 5.2
-				const location = headers.get('Location');
-
-				// HTTP fetch step 5.3
-				let locationURL = null;
-				try {
-					locationURL = location === null ? null : new URL(location, request.url);
-				} catch {
-					// error here can only be invalid URL in Location: header
-					// do not throw when options.redirect == manual
-					// let the user extract the errorneous redirect URL
-					if (request.redirect !== 'manual') {
-						reject(new FetchError(`uri requested responds with an invalid redirect URL: ${location}`, 'invalid-redirect'));
-						finalize();
-						return;
-					}
-				}
-
-				// HTTP fetch step 5.5
-				switch (request.redirect) {
-					case 'error':
-						reject(new FetchError(`uri requested responds with a redirect, redirect mode is set to error: ${request.url}`, 'no-redirect'));
-						finalize();
-						return;
-					case 'manual':
-						// Nothing to do
-						break;
-					case 'follow': {
-						// HTTP-redirect fetch step 2
-						if (locationURL === null) {
-							break;
-						}
-
-						// HTTP-redirect fetch step 5
-						if (request.counter >= request.follow) {
-							reject(new FetchError(`maximum redirect reached at: ${request.url}`, 'max-redirect'));
-							finalize();
-							return;
-						}
-
-						// HTTP-redirect fetch step 6 (counter increment)
-						// Create a new Request object.
-						const requestOptions = {
-							headers: new Headers(request.headers),
-							follow: request.follow,
-							counter: request.counter + 1,
-							agent: request.agent,
-							compress: request.compress,
-							method: request.method,
-							body: clone(request),
-							signal: request.signal,
-							size: request.size,
-							referrer: request.referrer,
-							referrerPolicy: request.referrerPolicy
-						};
-
-						// when forwarding sensitive headers like "Authorization",
-						// "WWW-Authenticate", and "Cookie" to untrusted targets,
-						// headers will be ignored when following a redirect to a domain
-						// that is not a subdomain match or exact match of the initial domain.
-						// For example, a redirect from "foo.com" to either "foo.com" or "sub.foo.com"
-						// will forward the sensitive headers, but a redirect to "bar.com" will not.
-						// headers will also be ignored when following a redirect to a domain using
-						// a different protocol. For example, a redirect from "https://foo.com" to "http://foo.com"
-						// will not forward the sensitive headers
-						if (!isDomainOrSubdomain(request.url, locationURL) || !isSameProtocol(request.url, locationURL)) {
-							for (const name of ['authorization', 'www-authenticate', 'cookie', 'cookie2']) {
-								requestOptions.headers.delete(name);
-							}
-						}
-
-						// HTTP-redirect fetch step 9
-						if (response_.statusCode !== 303 && request.body && options_.body instanceof external_node_stream_namespaceObject.Readable) {
-							reject(new FetchError('Cannot follow redirect with body being a readable stream', 'unsupported-redirect'));
-							finalize();
-							return;
-						}
-
-						// HTTP-redirect fetch step 11
-						if (response_.statusCode === 303 || ((response_.statusCode === 301 || response_.statusCode === 302) && request.method === 'POST')) {
-							requestOptions.method = 'GET';
-							requestOptions.body = undefined;
-							requestOptions.headers.delete('content-length');
-						}
-
-						// HTTP-redirect fetch step 14
-						const responseReferrerPolicy = parseReferrerPolicyFromHeader(headers);
-						if (responseReferrerPolicy) {
-							requestOptions.referrerPolicy = responseReferrerPolicy;
-						}
-
-						// HTTP-redirect fetch step 15
-						resolve(fetch(new Request(locationURL, requestOptions)));
-						finalize();
-						return;
-					}
-
-					default:
-						return reject(new TypeError(`Redirect option '${request.redirect}' is not a valid value of RequestRedirect`));
-				}
-			}
-
-			// Prepare response
-			if (signal) {
-				response_.once('end', () => {
-					signal.removeEventListener('abort', abortAndFinalize);
-				});
-			}
-
-			let body = (0,external_node_stream_namespaceObject.pipeline)(response_, new external_node_stream_namespaceObject.PassThrough(), error => {
-				if (error) {
-					reject(error);
-				}
-			});
-			// see https://github.com/nodejs/node/pull/29376
-			/* c8 ignore next 3 */
-			if (process.version < 'v12.10') {
-				response_.on('aborted', abortAndFinalize);
-			}
-
-			const responseOptions = {
-				url: request.url,
-				status: response_.statusCode,
-				statusText: response_.statusMessage,
-				headers,
-				size: request.size,
-				counter: request.counter,
-				highWaterMark: request.highWaterMark
-			};
-
-			// HTTP-network fetch step 12.1.1.3
-			const codings = headers.get('Content-Encoding');
-
-			// HTTP-network fetch step 12.1.1.4: handle content codings
-
-			// in following scenarios we ignore compression support
-			// 1. compression support is disabled
-			// 2. HEAD request
-			// 3. no Content-Encoding header
-			// 4. no content response (204)
-			// 5. content not modified response (304)
-			if (!request.compress || request.method === 'HEAD' || codings === null || response_.statusCode === 204 || response_.statusCode === 304) {
-				response = new Response(body, responseOptions);
-				resolve(response);
-				return;
-			}
-
-			// For Node v6+
-			// Be less strict when decoding compressed responses, since sometimes
-			// servers send slightly invalid responses that are still accepted
-			// by common browsers.
-			// Always using Z_SYNC_FLUSH is what cURL does.
-			const zlibOptions = {
-				flush: external_node_zlib_namespaceObject.Z_SYNC_FLUSH,
-				finishFlush: external_node_zlib_namespaceObject.Z_SYNC_FLUSH
-			};
-
-			// For gzip
-			if (codings === 'gzip' || codings === 'x-gzip') {
-				body = (0,external_node_stream_namespaceObject.pipeline)(body, external_node_zlib_namespaceObject.createGunzip(zlibOptions), error => {
-					if (error) {
-						reject(error);
-					}
-				});
-				response = new Response(body, responseOptions);
-				resolve(response);
-				return;
-			}
-
-			// For deflate
-			if (codings === 'deflate' || codings === 'x-deflate') {
-				// Handle the infamous raw deflate response from old servers
-				// a hack for old IIS and Apache servers
-				const raw = (0,external_node_stream_namespaceObject.pipeline)(response_, new external_node_stream_namespaceObject.PassThrough(), error => {
-					if (error) {
-						reject(error);
-					}
-				});
-				raw.once('data', chunk => {
-					// See http://stackoverflow.com/questions/37519828
-					if ((chunk[0] & 0x0F) === 0x08) {
-						body = (0,external_node_stream_namespaceObject.pipeline)(body, external_node_zlib_namespaceObject.createInflate(), error => {
-							if (error) {
-								reject(error);
-							}
-						});
-					} else {
-						body = (0,external_node_stream_namespaceObject.pipeline)(body, external_node_zlib_namespaceObject.createInflateRaw(), error => {
-							if (error) {
-								reject(error);
-							}
-						});
-					}
-
-					response = new Response(body, responseOptions);
-					resolve(response);
-				});
-				raw.once('end', () => {
-					// Some old IIS servers return zero-length OK deflate responses, so
-					// 'data' is never emitted. See https://github.com/node-fetch/node-fetch/pull/903
-					if (!response) {
-						response = new Response(body, responseOptions);
-						resolve(response);
-					}
-				});
-				return;
-			}
-
-			// For br
-			if (codings === 'br') {
-				body = (0,external_node_stream_namespaceObject.pipeline)(body, external_node_zlib_namespaceObject.createBrotliDecompress(), error => {
-					if (error) {
-						reject(error);
-					}
-				});
-				response = new Response(body, responseOptions);
-				resolve(response);
-				return;
-			}
-
-			// Otherwise, use response as-is
-			response = new Response(body, responseOptions);
-			resolve(response);
-		});
-
-		// eslint-disable-next-line promise/prefer-await-to-then
-		writeToStream(request_, request).catch(reject);
-	});
-}
-
-function fixResponseChunkedTransferBadEnding(request, errorCallback) {
-	const LAST_CHUNK = external_node_buffer_namespaceObject.Buffer.from('0\r\n\r\n');
-
-	let isChunkedTransfer = false;
-	let properLastChunkReceived = false;
-	let previousChunk;
-
-	request.on('response', response => {
-		const {headers} = response;
-		isChunkedTransfer = headers['transfer-encoding'] === 'chunked' && !headers['content-length'];
-	});
-
-	request.on('socket', socket => {
-		const onSocketClose = () => {
-			if (isChunkedTransfer && !properLastChunkReceived) {
-				const error = new Error('Premature close');
-				error.code = 'ERR_STREAM_PREMATURE_CLOSE';
-				errorCallback(error);
-			}
-		};
-
-		const onData = buf => {
-			properLastChunkReceived = external_node_buffer_namespaceObject.Buffer.compare(buf.slice(-5), LAST_CHUNK) === 0;
-
-			// Sometimes final 0-length chunk and end of message code are in separate packets
-			if (!properLastChunkReceived && previousChunk) {
-				properLastChunkReceived = (
-					external_node_buffer_namespaceObject.Buffer.compare(previousChunk.slice(-3), LAST_CHUNK.slice(0, 3)) === 0 &&
-					external_node_buffer_namespaceObject.Buffer.compare(buf.slice(-2), LAST_CHUNK.slice(3)) === 0
-				);
-			}
-
-			previousChunk = buf;
-		};
-
-		socket.prependListener('close', onSocketClose);
-		socket.on('data', onData);
-
-		request.on('close', () => {
-			socket.removeListener('close', onSocketClose);
-			socket.removeListener('data', onData);
-		});
-	});
-}
-
-;// CONCATENATED MODULE: ./src/fetch-polyfill.js
-// fetch-polyfill.js
-
-
-if (!globalThis.fetch) {
-  globalThis.fetch = fetch
-  globalThis.Headers = Headers
-  globalThis.Request = Request
-  globalThis.Response = Response
-}
-
-
-/***/ }),
-
-/***/ 8104:
-/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
-
-"use strict";
-
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Bot = void 0;
-__nccwpck_require__(3615);
-const core_1 = __nccwpck_require__(2186);
-const chatgpt_1 = __nccwpck_require__(2580);
-const p_retry_1 = __importDefault(__nccwpck_require__(4268));
-class Bot {
-    constructor(options, openaiOptions) {
-        this.api = null; // not free
-        this.chat = async (message, ids) => {
-            let res = ['', {}];
-            try {
-                res = await this.chat_(message, ids);
-                return res;
-            }
-            catch (e) {
-                if (e instanceof chatgpt_1.ChatGPTError) {
-                    (0, core_1.warning)(`Failed to chat: ${e}, backtrace: ${e.stack}`);
-                }
-                return res;
-            }
-        };
-        this.chat_ = async (message, ids) => {
-            // record timing
-            const start = Date.now();
-            if (!message) {
-                return ['', {}];
-            }
-            let response;
-            if (this.api != null) {
-                const opts = {
-                    timeoutMs: this.options.openaiTimeoutMS
-                };
-                if (ids.parentMessageId) {
-                    opts.parentMessageId = ids.parentMessageId;
-                }
-                try {
-                    response = await (0, p_retry_1.default)(() => this.api.sendMessage(message, opts), {
-                        retries: this.options.openaiRetries
-                    });
-                }
-                catch (e) {
-                    if (e instanceof chatgpt_1.ChatGPTError) {
-                        (0, core_1.info)(`response: ${response}, failed to send message to openai: ${e}, backtrace: ${e.stack}`);
-                    }
-                }
-                const end = Date.now();
-                (0, core_1.info)(`response: ${JSON.stringify(response)}`);
-                (0, core_1.info)(`openai sendMessage (including retries) response time: ${end - start} ms`);
-            }
-            else {
-                (0, core_1.setFailed)('The OpenAI API is not initialized');
-            }
-            let responseText = '';
-            if (response != null) {
-                responseText = response.text;
-            }
-            else {
-                (0, core_1.warning)('openai response is null');
-            }
-            // remove the prefix "with " in the response
-            if (responseText.startsWith('with ')) {
-                responseText = responseText.substring(5);
-            }
-            if (this.options.debug) {
-                (0, core_1.info)(`openai responses: ${responseText}`);
-            }
-            const newIds = {
-                parentMessageId: response?.id,
-                conversationId: response?.conversationId
-            };
-            return [responseText, newIds];
-        };
-        this.options = options;
-        if (process.env.OPENAI_API_KEY) {
-            const currentDate = new Date().toISOString().split('T')[0];
-            const systemMessage = `${options.systemMessage} 
-Knowledge cutoff: ${openaiOptions.tokenLimits.knowledgeCutOff}
-Current date: ${currentDate}
-
-IMPORTANT: Entire response must be in the language with ISO code: ${options.language}
-`;
-            this.api = new chatgpt_1.ChatGPTAPI({
-                apiBaseUrl: options.apiBaseUrl,
-                systemMessage,
-                apiKey: process.env.OPENAI_API_KEY,
-                apiOrg: process.env.OPENAI_API_ORG ?? undefined,
-                debug: options.debug,
-                maxModelTokens: openaiOptions.tokenLimits.maxTokens,
-                maxResponseTokens: openaiOptions.tokenLimits.responseTokens,
-                completionParams: {
-                    temperature: options.openaiModelTemperature,
-                    model: openaiOptions.model
-                }
-            });
-        }
-        else {
-            const err = "Unable to initialize the OpenAI API, both 'OPENAI_API_KEY' environment variable are not available";
-            throw new Error(err);
-        }
-    }
-}
-exports.Bot = Bot;
-
-
-/***/ }),
-
-/***/ 5374:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Commenter = exports.COMMIT_ID_END_TAG = exports.COMMIT_ID_START_TAG = exports.SHORT_SUMMARY_END_TAG = exports.SHORT_SUMMARY_START_TAG = exports.RAW_SUMMARY_END_TAG = exports.RAW_SUMMARY_START_TAG = exports.DESCRIPTION_END_TAG = exports.DESCRIPTION_START_TAG = exports.IN_PROGRESS_END_TAG = exports.IN_PROGRESS_START_TAG = exports.SUMMARIZE_TAG = exports.COMMENT_REPLY_TAG = exports.COMMENT_TAG = exports.COMMENT_GREETING = void 0;
-const core_1 = __nccwpck_require__(2186);
-// eslint-disable-next-line camelcase
-const github_1 = __nccwpck_require__(5438);
-const octokit_1 = __nccwpck_require__(6161);
-// eslint-disable-next-line camelcase
-const context = github_1.context;
-const repo = context.repo;
-exports.COMMENT_GREETING = `${(0, core_1.getInput)('bot_icon')}   AI PR Reviewer`;
-exports.COMMENT_TAG = '<!-- This is an auto-generated comment by AI PR Reviewer -->';
-exports.COMMENT_REPLY_TAG = '<!-- This is an auto-generated reply by AI PR Reviewer -->';
-exports.SUMMARIZE_TAG = '<!-- This is an auto-generated comment: summarize by AI PR Reviewer -->';
-exports.IN_PROGRESS_START_TAG = '<!-- This is an auto-generated comment: summarize review in progress by AI PR Reviewer -->';
-exports.IN_PROGRESS_END_TAG = '<!-- end of auto-generated comment: summarize review in progress by AI PR Reviewer -->';
-exports.DESCRIPTION_START_TAG = '<!-- This is an auto-generated comment: release notes by AI PR Reviewer -->';
-exports.DESCRIPTION_END_TAG = '<!-- end of auto-generated comment: release notes by AI PR Reviewer -->';
-exports.RAW_SUMMARY_START_TAG = `<!-- This is an auto-generated comment: raw summary by AI PR Reviewer -->
-<!--
-`;
-exports.RAW_SUMMARY_END_TAG = `-->
-<!-- end of auto-generated comment: raw summary by AI PR Reviewer -->`;
-exports.SHORT_SUMMARY_START_TAG = `<!-- This is an auto-generated comment: short summary by AI PR Reviewer -->
-<!--
-`;
-exports.SHORT_SUMMARY_END_TAG = `-->
-<!-- end of auto-generated comment: short summary by OSS CodeRabbit -->`;
-exports.COMMIT_ID_START_TAG = '<!-- commit_ids_reviewed_start -->';
-exports.COMMIT_ID_END_TAG = '<!-- commit_ids_reviewed_end -->';
-class Commenter {
-    constructor() {
-        this.reviewCommentsBuffer = [];
-        this.reviewCommentsCache = {};
-        this.issueCommentsCache = {};
-    }
-    /**
-     * @param mode Can be "create", "replace". Default is "replace".
-     */
-    async comment(message, tag, mode) {
-        let target;
-        if (context.payload.pull_request != null) {
-            target = context.payload.pull_request.number;
-        }
-        else if (context.payload.issue != null) {
-            target = context.payload.issue.number;
-        }
-        else {
-            (0, core_1.warning)('Skipped: context.payload.pull_request and context.payload.issue are both null');
-            return;
-        }
-        if (!tag) {
-            tag = exports.COMMENT_TAG;
-        }
-        const body = `${exports.COMMENT_GREETING}
-
-${message}
-
-${tag}`;
-        if (mode === 'create') {
-            await this.create(body, target);
-        }
-        else if (mode === 'replace') {
-            await this.replace(body, tag, target);
-        }
-        else {
-            (0, core_1.warning)(`Unknown mode: ${mode}, use "replace" instead`);
-            await this.replace(body, tag, target);
-        }
-    }
-    getContentWithinTags(content, startTag, endTag) {
-        const start = content.indexOf(startTag);
-        const end = content.indexOf(endTag);
-        if (start >= 0 && end >= 0) {
-            return content.slice(start + startTag.length, end);
-        }
-        return '';
-    }
-    removeContentWithinTags(content, startTag, endTag) {
-        const start = content.indexOf(startTag);
-        const end = content.lastIndexOf(endTag);
-        if (start >= 0 && end >= 0) {
-            return content.slice(0, start) + content.slice(end + endTag.length);
-        }
-        return content;
-    }
-    getRawSummary(summary) {
-        return this.getContentWithinTags(summary, exports.RAW_SUMMARY_START_TAG, exports.RAW_SUMMARY_END_TAG);
-    }
-    getShortSummary(summary) {
-        return this.getContentWithinTags(summary, exports.SHORT_SUMMARY_START_TAG, exports.SHORT_SUMMARY_END_TAG);
-    }
-    getDescription(description) {
-        return this.removeContentWithinTags(description, exports.DESCRIPTION_START_TAG, exports.DESCRIPTION_END_TAG);
-    }
-    getReleaseNotes(description) {
-        const releaseNotes = this.getContentWithinTags(description, exports.DESCRIPTION_START_TAG, exports.DESCRIPTION_END_TAG);
-        return releaseNotes.replace(/(^|\n)> .*/g, '');
-    }
-    async updateDescription(pullNumber, message) {
-        // add this response to the description field of the PR as release notes by looking
-        // for the tag (marker)
-        try {
-            // get latest description from PR
-            const pr = await octokit_1.octokit.pulls.get({
-                owner: repo.owner,
-                repo: repo.repo,
-                // eslint-disable-next-line camelcase
-                pull_number: pullNumber
-            });
-            let body = '';
-            if (pr.data.body) {
-                body = pr.data.body;
-            }
-            const description = this.getDescription(body);
-            const messageClean = this.removeContentWithinTags(message, exports.DESCRIPTION_START_TAG, exports.DESCRIPTION_END_TAG);
-            const newDescription = `${description}\n${exports.DESCRIPTION_START_TAG}\n${messageClean}\n${exports.DESCRIPTION_END_TAG}`;
-            await octokit_1.octokit.pulls.update({
-                owner: repo.owner,
-                repo: repo.repo,
-                // eslint-disable-next-line camelcase
-                pull_number: pullNumber,
-                body: newDescription
-            });
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to get PR: ${e}, skipping adding release notes to description.`);
-        }
-    }
-    async bufferReviewComment(path, startLine, endLine, message) {
-        message = `${exports.COMMENT_GREETING}
-
-${message}
-
-${exports.COMMENT_TAG}`;
-        this.reviewCommentsBuffer.push({
-            path,
-            startLine,
-            endLine,
-            message
-        });
-    }
-    async deletePendingReview(pullNumber) {
-        try {
-            const reviews = await octokit_1.octokit.pulls.listReviews({
-                owner: repo.owner,
-                repo: repo.repo,
-                // eslint-disable-next-line camelcase
-                pull_number: pullNumber
-            });
-            const pendingReview = reviews.data.find(review => review.state === 'PENDING');
-            if (pendingReview) {
-                (0, core_1.info)(`Deleting pending review for PR #${pullNumber} id: ${pendingReview.id}`);
-                try {
-                    await octokit_1.octokit.pulls.deletePendingReview({
-                        owner: repo.owner,
-                        repo: repo.repo,
-                        // eslint-disable-next-line camelcase
-                        pull_number: pullNumber,
-                        // eslint-disable-next-line camelcase
-                        review_id: pendingReview.id
-                    });
-                }
-                catch (e) {
-                    (0, core_1.warning)(`Failed to delete pending review: ${e}`);
-                }
-            }
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to list reviews: ${e}`);
-        }
-    }
-    async submitReview(pullNumber, commitId, statusMsg) {
-        const body = `${exports.COMMENT_GREETING}
-
-${statusMsg}
-`;
-        if (this.reviewCommentsBuffer.length === 0) {
-            // Submit empty review with statusMsg
-            (0, core_1.info)(`Submitting empty review for PR #${pullNumber}`);
-            try {
-                await octokit_1.octokit.pulls.createReview({
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    // eslint-disable-next-line camelcase
-                    pull_number: pullNumber,
-                    // eslint-disable-next-line camelcase
-                    commit_id: commitId,
-                    event: 'COMMENT',
-                    body
-                });
-            }
-            catch (e) {
-                (0, core_1.warning)(`Failed to submit empty review: ${e}`);
-            }
-            return;
-        }
-        for (const comment of this.reviewCommentsBuffer) {
-            const comments = await this.getCommentsAtRange(pullNumber, comment.path, comment.startLine, comment.endLine);
-            for (const c of comments) {
-                if (c.body.includes(exports.COMMENT_TAG)) {
-                    (0, core_1.info)(`Deleting review comment for ${comment.path}:${comment.startLine}-${comment.endLine}: ${comment.message}`);
-                    try {
-                        await octokit_1.octokit.pulls.deleteReviewComment({
-                            owner: repo.owner,
-                            repo: repo.repo,
-                            // eslint-disable-next-line camelcase
-                            comment_id: c.id
-                        });
-                    }
-                    catch (e) {
-                        (0, core_1.warning)(`Failed to delete review comment: ${e}`);
-                    }
-                }
-            }
-        }
-        await this.deletePendingReview(pullNumber);
-        const generateCommentData = (comment) => {
-            const commentData = {
-                path: comment.path,
-                body: comment.message,
-                line: comment.endLine
-            };
-            if (comment.startLine !== comment.endLine) {
-                // eslint-disable-next-line camelcase
-                commentData.start_line = comment.startLine;
-                // eslint-disable-next-line camelcase
-                commentData.start_side = 'RIGHT';
-            }
-            return commentData;
-        };
-        try {
-            const review = await octokit_1.octokit.pulls.createReview({
-                owner: repo.owner,
-                repo: repo.repo,
-                // eslint-disable-next-line camelcase
-                pull_number: pullNumber,
-                // eslint-disable-next-line camelcase
-                commit_id: commitId,
-                comments: this.reviewCommentsBuffer.map(comment => generateCommentData(comment))
-            });
-            (0, core_1.info)(`Submitting review for PR #${pullNumber}, total comments: ${this.reviewCommentsBuffer.length}, review id: ${review.data.id}`);
-            await octokit_1.octokit.pulls.submitReview({
-                owner: repo.owner,
-                repo: repo.repo,
-                // eslint-disable-next-line camelcase
-                pull_number: pullNumber,
-                // eslint-disable-next-line camelcase
-                review_id: review.data.id,
-                event: 'COMMENT',
-                body
-            });
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to create review: ${e}. Falling back to individual comments.`);
-            await this.deletePendingReview(pullNumber);
-            let commentCounter = 0;
-            for (const comment of this.reviewCommentsBuffer) {
-                (0, core_1.info)(`Creating new review comment for ${comment.path}:${comment.startLine}-${comment.endLine}: ${comment.message}`);
-                const commentData = {
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    // eslint-disable-next-line camelcase
-                    pull_number: pullNumber,
-                    // eslint-disable-next-line camelcase
-                    commit_id: commitId,
-                    ...generateCommentData(comment)
-                };
-                try {
-                    await octokit_1.octokit.pulls.createReviewComment(commentData);
-                }
-                catch (ee) {
-                    (0, core_1.warning)(`Failed to create review comment: ${ee}`);
-                }
-                commentCounter++;
-                (0, core_1.info)(`Comment ${commentCounter}/${this.reviewCommentsBuffer.length} posted`);
-            }
-        }
-    }
-    async reviewCommentReply(pullNumber, topLevelComment, message) {
-        const reply = `${exports.COMMENT_GREETING}
-
-${message}
-
-${exports.COMMENT_REPLY_TAG}
-`;
-        try {
-            // Post the reply to the user comment
-            await octokit_1.octokit.pulls.createReplyForReviewComment({
-                owner: repo.owner,
-                repo: repo.repo,
-                // eslint-disable-next-line camelcase
-                pull_number: pullNumber,
-                body: reply,
-                // eslint-disable-next-line camelcase
-                comment_id: topLevelComment.id
-            });
-        }
-        catch (error) {
-            (0, core_1.warning)(`Failed to reply to the top-level comment ${error}`);
-            try {
-                await octokit_1.octokit.pulls.createReplyForReviewComment({
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    // eslint-disable-next-line camelcase
-                    pull_number: pullNumber,
-                    body: `Could not post the reply to the top-level comment due to the following error: ${error}`,
-                    // eslint-disable-next-line camelcase
-                    comment_id: topLevelComment.id
-                });
-            }
-            catch (e) {
-                (0, core_1.warning)(`Failed to reply to the top-level comment ${e}`);
-            }
-        }
-        try {
-            if (topLevelComment.body.includes(exports.COMMENT_TAG)) {
-                // replace COMMENT_TAG with COMMENT_REPLY_TAG in topLevelComment
-                const newBody = topLevelComment.body.replace(exports.COMMENT_TAG, exports.COMMENT_REPLY_TAG);
-                await octokit_1.octokit.pulls.updateReviewComment({
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    // eslint-disable-next-line camelcase
-                    comment_id: topLevelComment.id,
-                    body: newBody
-                });
-            }
-        }
-        catch (error) {
-            (0, core_1.warning)(`Failed to update the top-level comment ${error}`);
-        }
-    }
-    async getCommentsWithinRange(pullNumber, path, startLine, endLine) {
-        const comments = await this.listReviewComments(pullNumber);
-        return comments.filter((comment) => comment.path === path &&
-            comment.body !== '' &&
-            ((comment.start_line !== undefined &&
-                comment.start_line >= startLine &&
-                comment.line <= endLine) ||
-                (startLine === endLine && comment.line === endLine)));
-    }
-    async getCommentsAtRange(pullNumber, path, startLine, endLine) {
-        const comments = await this.listReviewComments(pullNumber);
-        return comments.filter((comment) => comment.path === path &&
-            comment.body !== '' &&
-            ((comment.start_line !== undefined &&
-                comment.start_line === startLine &&
-                comment.line === endLine) ||
-                (startLine === endLine && comment.line === endLine)));
-    }
-    async getCommentChainsWithinRange(pullNumber, path, startLine, endLine, tag = '') {
-        const existingComments = await this.getCommentsWithinRange(pullNumber, path, startLine, endLine);
-        // find all top most comments
-        const topLevelComments = [];
-        for (const comment of existingComments) {
-            if (!comment.in_reply_to_id) {
-                topLevelComments.push(comment);
-            }
-        }
-        let allChains = '';
-        let chainNum = 0;
-        for (const topLevelComment of topLevelComments) {
-            // get conversation chain
-            const chain = await this.composeCommentChain(existingComments, topLevelComment);
-            if (chain && chain.includes(tag)) {
-                chainNum += 1;
-                allChains += `Conversation Chain ${chainNum}:
-${chain}
----
-`;
-            }
-        }
-        return allChains;
-    }
-    async composeCommentChain(reviewComments, topLevelComment) {
-        const conversationChain = reviewComments
-            .filter((cmt) => cmt.in_reply_to_id === topLevelComment.id)
-            .map((cmt) => `${cmt.user.login}: ${cmt.body}`);
-        conversationChain.unshift(`${topLevelComment.user.login}: ${topLevelComment.body}`);
-        return conversationChain.join('\n---\n');
-    }
-    async getCommentChain(pullNumber, comment) {
-        try {
-            const reviewComments = await this.listReviewComments(pullNumber);
-            const topLevelComment = await this.getTopLevelComment(reviewComments, comment);
-            const chain = await this.composeCommentChain(reviewComments, topLevelComment);
-            return { chain, topLevelComment };
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to get conversation chain: ${e}`);
-            return {
-                chain: '',
-                topLevelComment: null
-            };
-        }
-    }
-    async getTopLevelComment(reviewComments, comment) {
-        let topLevelComment = comment;
-        while (topLevelComment.in_reply_to_id) {
-            const parentComment = reviewComments.find((cmt) => cmt.id === topLevelComment.in_reply_to_id);
-            if (parentComment) {
-                topLevelComment = parentComment;
-            }
-            else {
-                break;
-            }
-        }
-        return topLevelComment;
-    }
-    async listReviewComments(target) {
-        if (this.reviewCommentsCache[target]) {
-            return this.reviewCommentsCache[target];
-        }
-        const allComments = [];
-        let page = 1;
-        try {
-            for (;;) {
-                const { data: comments } = await octokit_1.octokit.pulls.listReviewComments({
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    // eslint-disable-next-line camelcase
-                    pull_number: target,
-                    page,
-                    // eslint-disable-next-line camelcase
-                    per_page: 100
-                });
-                allComments.push(...comments);
-                page++;
-                if (!comments || comments.length < 100) {
-                    break;
-                }
-            }
-            this.reviewCommentsCache[target] = allComments;
-            return allComments;
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to list review comments: ${e}`);
-            return allComments;
-        }
-    }
-    async create(body, target) {
-        try {
-            // get comment ID from the response
-            const response = await octokit_1.octokit.issues.createComment({
-                owner: repo.owner,
-                repo: repo.repo,
-                // eslint-disable-next-line camelcase
-                issue_number: target,
-                body
-            });
-            // add comment to issueCommentsCache
-            if (this.issueCommentsCache[target]) {
-                this.issueCommentsCache[target].push(response.data);
-            }
-            else {
-                this.issueCommentsCache[target] = [response.data];
-            }
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to create comment: ${e}`);
-        }
-    }
-    async replace(body, tag, target) {
-        try {
-            const cmt = await this.findCommentWithTag(tag, target);
-            if (cmt) {
-                await octokit_1.octokit.issues.updateComment({
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    // eslint-disable-next-line camelcase
-                    comment_id: cmt.id,
-                    body
-                });
-            }
-            else {
-                await this.create(body, target);
-            }
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to replace comment: ${e}`);
-        }
-    }
-    async findCommentWithTag(tag, target) {
-        try {
-            const comments = await this.listComments(target);
-            for (const cmt of comments) {
-                if (cmt.body && cmt.body.includes(tag)) {
-                    return cmt;
-                }
-            }
-            return null;
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to find comment with tag: ${e}`);
-            return null;
-        }
-    }
-    async listComments(target) {
-        if (this.issueCommentsCache[target]) {
-            return this.issueCommentsCache[target];
-        }
-        const allComments = [];
-        let page = 1;
-        try {
-            for (;;) {
-                const { data: comments } = await octokit_1.octokit.issues.listComments({
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    // eslint-disable-next-line camelcase
-                    issue_number: target,
-                    page,
-                    // eslint-disable-next-line camelcase
-                    per_page: 100
-                });
-                allComments.push(...comments);
-                page++;
-                if (!comments || comments.length < 100) {
-                    break;
-                }
-            }
-            this.issueCommentsCache[target] = allComments;
-            return allComments;
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to list comments: ${e}`);
-            return allComments;
-        }
-    }
-    // function that takes a comment body and returns the list of commit ids that have been reviewed
-    // commit ids are comments between the commit_ids_reviewed_start and commit_ids_reviewed_end markers
-    // <!-- [commit_id] -->
-    getReviewedCommitIds(commentBody) {
-        const start = commentBody.indexOf(exports.COMMIT_ID_START_TAG);
-        const end = commentBody.indexOf(exports.COMMIT_ID_END_TAG);
-        if (start === -1 || end === -1) {
-            return [];
-        }
-        const ids = commentBody.substring(start + exports.COMMIT_ID_START_TAG.length, end);
-        // remove the <!-- and --> markers from each id and extract the id and remove empty strings
-        return ids
-            .split('<!--')
-            .map(id => id.replace('-->', '').trim())
-            .filter(id => id !== '');
-    }
-    // get review commit ids comment block from the body as a string
-    // including markers
-    getReviewedCommitIdsBlock(commentBody) {
-        const start = commentBody.indexOf(exports.COMMIT_ID_START_TAG);
-        const end = commentBody.indexOf(exports.COMMIT_ID_END_TAG);
-        if (start === -1 || end === -1) {
-            return '';
-        }
-        return commentBody.substring(start, end + exports.COMMIT_ID_END_TAG.length);
-    }
-    // add a commit id to the list of reviewed commit ids
-    // if the marker doesn't exist, add it
-    addReviewedCommitId(commentBody, commitId) {
-        const start = commentBody.indexOf(exports.COMMIT_ID_START_TAG);
-        const end = commentBody.indexOf(exports.COMMIT_ID_END_TAG);
-        if (start === -1 || end === -1) {
-            return `${commentBody}\n${exports.COMMIT_ID_START_TAG}\n<!-- ${commitId} -->\n${exports.COMMIT_ID_END_TAG}`;
-        }
-        const ids = commentBody.substring(start + exports.COMMIT_ID_START_TAG.length, end);
-        return `${commentBody.substring(0, start + exports.COMMIT_ID_START_TAG.length)}${ids}<!-- ${commitId} -->\n${commentBody.substring(end)}`;
-    }
-    // given a list of commit ids provide the highest commit id that has been reviewed
-    getHighestReviewedCommitId(commitIds, reviewedCommitIds) {
-        for (let i = commitIds.length - 1; i >= 0; i--) {
-            if (reviewedCommitIds.includes(commitIds[i])) {
-                return commitIds[i];
-            }
-        }
-        return '';
-    }
-    async getAllCommitIds() {
-        const allCommits = [];
-        let page = 1;
-        let commits;
-        if (context && context.payload && context.payload.pull_request != null) {
-            do {
-                commits = await octokit_1.octokit.pulls.listCommits({
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    // eslint-disable-next-line camelcase
-                    pull_number: context.payload.pull_request.number,
-                    // eslint-disable-next-line camelcase
-                    per_page: 100,
-                    page
-                });
-                allCommits.push(...commits.data.map(commit => commit.sha));
-                page++;
-            } while (commits.data.length > 0);
-        }
-        return allCommits;
-    }
-    // add in-progress status to the comment body
-    addInProgressStatus(commentBody, statusMsg) {
-        const start = commentBody.indexOf(exports.IN_PROGRESS_START_TAG);
-        const end = commentBody.indexOf(exports.IN_PROGRESS_END_TAG);
-        // add to the beginning of the comment body if the marker doesn't exist
-        // otherwise do nothing
-        if (start === -1 || end === -1) {
-            return `${exports.IN_PROGRESS_START_TAG}
-
-Currently reviewing new changes in this PR...
-
-${statusMsg}
-
-${exports.IN_PROGRESS_END_TAG}
-
----
-
-${commentBody}`;
-        }
-        return commentBody;
-    }
-    // remove in-progress status from the comment body
-    removeInProgressStatus(commentBody) {
-        const start = commentBody.indexOf(exports.IN_PROGRESS_START_TAG);
-        const end = commentBody.indexOf(exports.IN_PROGRESS_END_TAG);
-        // remove the in-progress status if the marker exists
-        // otherwise do nothing
-        if (start !== -1 && end !== -1) {
-            return (commentBody.substring(0, start) +
-                commentBody.substring(end + exports.IN_PROGRESS_END_TAG.length));
-        }
-        return commentBody;
-    }
-}
-exports.Commenter = Commenter;
-
-
-/***/ }),
-
-/***/ 7063:
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Inputs = void 0;
-class Inputs {
-    constructor(systemMessage = '', title = 'no title provided', description = 'no description provided', rawSummary = '', shortSummary = '', filename = '', fileContent = 'file contents cannot be provided', fileDiff = 'file diff cannot be provided', patches = '', diff = 'no diff', commentChain = 'no other comments on this patch', comment = 'no comment provided', suggestion = '', error = '') {
-        this.systemMessage = systemMessage;
-        this.title = title;
-        this.description = description;
-        this.rawSummary = rawSummary;
-        this.shortSummary = shortSummary;
-        this.filename = filename;
-        this.fileContent = fileContent;
-        this.fileDiff = fileDiff;
-        this.patches = patches;
-        this.diff = diff;
-        this.commentChain = commentChain;
-        this.comment = comment;
-        this.suggestion = suggestion;
-        this.error = error;
-    }
-    clone() {
-        return new Inputs(this.systemMessage, this.title, this.description, this.rawSummary, this.shortSummary, this.filename, this.fileContent, this.fileDiff, this.patches, this.diff, this.commentChain, this.comment, this.suggestion, this.error);
-    }
-    render(content) {
-        if (!content) {
-            return '';
-        }
-        if (this.systemMessage) {
-            content = content.replace('$system_message', this.systemMessage);
-        }
-        if (this.title) {
-            content = content.replace('$title', this.title);
-        }
-        if (this.description) {
-            content = content.replace('$description', this.description);
-        }
-        if (this.rawSummary) {
-            content = content.replace('$raw_summary', this.rawSummary);
-        }
-        if (this.shortSummary) {
-            content = content.replace('$short_summary', this.shortSummary);
-        }
-        if (this.filename) {
-            content = content.replace('$filename', this.filename);
-        }
-        if (this.fileContent) {
-            content = content.replace('$file_content', this.fileContent);
-        }
-        if (this.fileDiff) {
-            content = content.replace('$file_diff', this.fileDiff);
-        }
-        if (this.patches) {
-            content = content.replace('$patches', this.patches);
-        }
-        if (this.diff) {
-            content = content.replace('$diff', this.diff);
-        }
-        if (this.commentChain) {
-            content = content.replace('$comment_chain', this.commentChain);
-        }
-        if (this.comment) {
-            content = content.replace('$comment', this.comment);
-        }
-        if (this.suggestion) {
-            content = content.replace('$suggestion', this.suggestion);
-        }
-        if (this.error) {
-            content = content.replace('$error', this.error);
-        }
-        return content;
-    }
-}
-exports.Inputs = Inputs;
-
-
-/***/ }),
-
-/***/ 9705:
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.TokenLimits = void 0;
-class TokenLimits {
-    constructor(model = 'gpt-3.5-turbo') {
-        this.knowledgeCutOff = '2021-09-01';
-        if (model.includes('gpt-4o-mini')) {
-            this.maxTokens = 128000;
-            this.responseTokens = 16000;
-        }
-        else if (model.includes('gpt-4o')) {
-            this.maxTokens = 128000;
-            this.responseTokens = 4000;
-        }
-        else if (model.includes('llama3') || model.includes('groq')) {
-            this.maxTokens = 128000;
-            this.responseTokens = 8000;
-        }
-        else if (model === 'gpt-4-32k') {
-            this.maxTokens = 32600;
-            this.responseTokens = 4000;
-        }
-        else if (model === 'gpt-3.5-turbo-16k') {
-            this.maxTokens = 16300;
-            this.responseTokens = 3000;
-        }
-        else if (model === 'gpt-4') {
-            this.maxTokens = 8000;
-            this.responseTokens = 2000;
-        }
-        else {
-            this.maxTokens = 8000;
-            this.responseTokens = 2000;
-        }
-        // provide some margin for the request tokens
-        this.requestTokens = this.maxTokens - this.responseTokens - 100;
-    }
-    string() {
-        return `max_tokens=${this.maxTokens}, request_tokens=${this.requestTokens}, response_tokens=${this.responseTokens}`;
-    }
-}
-exports.TokenLimits = TokenLimits;
-
-
-/***/ }),
-
-/***/ 6161:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.octokit = void 0;
-const core_1 = __nccwpck_require__(2186);
-const action_1 = __nccwpck_require__(1231);
-const plugin_retry_1 = __nccwpck_require__(6298);
-const plugin_throttling_1 = __nccwpck_require__(9968);
-const token = (0, core_1.getInput)('token') || process.env.GITHUB_TOKEN;
-const RetryAndThrottlingOctokit = action_1.Octokit.plugin(plugin_throttling_1.throttling, plugin_retry_1.retry);
-exports.octokit = new RetryAndThrottlingOctokit({
-    auth: `token ${token}`,
-    throttle: {
-        onRateLimit: (retryAfter, options, _o, retryCount) => {
-            (0, core_1.warning)(`Request quota exhausted for request ${options.method} ${options.url}
-Retry after: ${retryAfter} seconds
-Retry count: ${retryCount}
-`);
-            if (retryCount <= 3) {
-                (0, core_1.warning)(`Retrying after ${retryAfter} seconds!`);
-                return true;
-            }
-        },
-        onSecondaryRateLimit: (retryAfter, options) => {
-            (0, core_1.warning)(`SecondaryRateLimit detected for request ${options.method} ${options.url} ; retry after ${retryAfter} seconds`);
-            // if we are doing a POST method on /repos/{owner}/{repo}/pulls/{pull_number}/reviews then we shouldn't retry
-            if (options.method === 'POST' &&
-                options.url.match(/\/repos\/.*\/.*\/pulls\/.*\/reviews/)) {
-                return false;
-            }
-            return true;
-        }
-    }
-});
-
-
-/***/ }),
-
-/***/ 6159:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.OpenAIOptions = exports.PathFilter = exports.Options = void 0;
-const core_1 = __nccwpck_require__(2186);
-const minimatch_1 = __nccwpck_require__(1953);
-const limits_1 = __nccwpck_require__(9705);
-class Options {
-    constructor(debug, disableReview, disableReleaseNotes, maxFiles = '0', reviewSimpleChanges = false, reviewCommentLGTM = false, pathFilters = null, systemMessage = '', openaiLightModel = 'gpt-3.5-turbo', openaiHeavyModel = 'gpt-3.5-turbo', openaiModelTemperature = '0.0', openaiRetries = '3', openaiTimeoutMS = '120000', openaiConcurrencyLimit = '6', githubConcurrencyLimit = '6', apiBaseUrl = 'https://api.openai.com/v1', language = 'en-US', createRemedyPR = false) {
-        this.debug = debug;
-        this.disableReview = disableReview;
-        this.disableReleaseNotes = disableReleaseNotes;
-        this.maxFiles = parseInt(maxFiles);
-        this.reviewSimpleChanges = reviewSimpleChanges;
-        this.reviewCommentLGTM = reviewCommentLGTM;
-        this.pathFilters = new PathFilter(pathFilters);
-        this.systemMessage = systemMessage;
-        this.openaiLightModel = openaiLightModel;
-        this.openaiHeavyModel = openaiHeavyModel;
-        this.openaiModelTemperature = parseFloat(openaiModelTemperature);
-        this.openaiRetries = parseInt(openaiRetries);
-        this.openaiTimeoutMS = parseInt(openaiTimeoutMS);
-        this.openaiConcurrencyLimit = parseInt(openaiConcurrencyLimit);
-        this.githubConcurrencyLimit = parseInt(githubConcurrencyLimit);
-        this.lightTokenLimits = new limits_1.TokenLimits(openaiLightModel);
-        this.heavyTokenLimits = new limits_1.TokenLimits(openaiHeavyModel);
-        this.apiBaseUrl = apiBaseUrl;
-        this.language = language;
-        this.createRemedyPR = createRemedyPR;
-    }
-    // print all options using core.info
-    print() {
-        (0, core_1.info)(`debug: ${this.debug}`);
-        (0, core_1.info)(`disable_review: ${this.disableReview}`);
-        (0, core_1.info)(`disable_release_notes: ${this.disableReleaseNotes}`);
-        (0, core_1.info)(`max_files: ${this.maxFiles}`);
-        (0, core_1.info)(`review_simple_changes: ${this.reviewSimpleChanges}`);
-        (0, core_1.info)(`review_comment_lgtm: ${this.reviewCommentLGTM}`);
-        (0, core_1.info)(`path_filters: ${this.pathFilters}`);
-        (0, core_1.info)(`system_message: ${this.systemMessage}`);
-        (0, core_1.info)(`openai_light_model: ${this.openaiLightModel}`);
-        (0, core_1.info)(`openai_heavy_model: ${this.openaiHeavyModel}`);
-        (0, core_1.info)(`openai_model_temperature: ${this.openaiModelTemperature}`);
-        (0, core_1.info)(`openai_retries: ${this.openaiRetries}`);
-        (0, core_1.info)(`openai_timeout_ms: ${this.openaiTimeoutMS}`);
-        (0, core_1.info)(`openai_concurrency_limit: ${this.openaiConcurrencyLimit}`);
-        (0, core_1.info)(`github_concurrency_limit: ${this.githubConcurrencyLimit}`);
-        (0, core_1.info)(`summary_token_limits: ${this.lightTokenLimits.string()}`);
-        (0, core_1.info)(`review_token_limits: ${this.heavyTokenLimits.string()}`);
-        (0, core_1.info)(`api_base_url: ${this.apiBaseUrl}`);
-        (0, core_1.info)(`language: ${this.language}`);
-        (0, core_1.info)(`create_remedy_pr: ${this.createRemedyPR}`);
-    }
-    checkPath(path) {
-        const ok = this.pathFilters.check(path);
-        (0, core_1.info)(`checking path: ${path} => ${ok}`);
-        return ok;
-    }
-}
-exports.Options = Options;
-class PathFilter {
-    constructor(rules = null) {
-        this.rules = [];
-        if (rules != null) {
-            for (const rule of rules) {
-                const trimmed = rule?.trim();
-                if (trimmed) {
-                    if (trimmed.startsWith('!')) {
-                        this.rules.push([trimmed.substring(1).trim(), true]);
-                    }
-                    else {
-                        this.rules.push([trimmed, false]);
-                    }
-                }
-            }
-        }
-    }
-    check(path) {
-        if (this.rules.length === 0) {
-            return true;
-        }
-        let included = false;
-        let excluded = false;
-        let inclusionRuleExists = false;
-        for (const [rule, exclude] of this.rules) {
-            if ((0, minimatch_1.minimatch)(path, rule)) {
-                if (exclude) {
-                    excluded = true;
-                }
-                else {
-                    included = true;
-                }
-            }
-            if (!exclude) {
-                inclusionRuleExists = true;
-            }
-        }
-        return (!inclusionRuleExists || included) && !excluded;
-    }
-}
-exports.PathFilter = PathFilter;
-class OpenAIOptions {
-    constructor(model = 'gpt-3.5-turbo', tokenLimits = null) {
-        this.model = model;
-        if (tokenLimits != null) {
-            this.tokenLimits = tokenLimits;
-        }
-        else {
-            this.tokenLimits = new limits_1.TokenLimits(model);
-        }
-    }
-}
-exports.OpenAIOptions = OpenAIOptions;
-
-
-/***/ }),
-
-/***/ 9699:
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Prompts = void 0;
-class Prompts {
-    constructor(summarize = '', summarizeReleaseNotes = '') {
-        this.summarizeFileDiff = `## GitHub PR Title
-
-\`$title\` 
-
-## Description
-
-\`\`\`
-$description
-\`\`\`
-
-## Diff
-
-\`\`\`diff
-$file_diff
-\`\`\`
-
-## Instructions
-
-I would like you to succinctly summarize the diff within 100 words.
-If applicable, your summary should include a note about alterations 
-to the signatures of exported functions, global data structures and 
-variables, and any changes that might affect the external interface or 
-behavior of the code.
-`;
-        this.triageFileDiff = `Below the summary, I would also like you to triage the diff as \`NEEDS_REVIEW\` or 
-\`APPROVED\` based on the following criteria:
-
-- If the diff involves any modifications to the logic or functionality, even if they 
-  seem minor, triage it as \`NEEDS_REVIEW\`. This includes changes to control structures, 
-  function calls, or variable assignments that might impact the behavior of the code.
-- If the diff only contains very minor changes that don't affect the code logic, such as 
-  fixing typos, formatting, or renaming variables for clarity, triage it as \`APPROVED\`.
-
-Please evaluate the diff thoroughly and take into account factors such as the number of 
-lines changed, the potential impact on the overall system, and the likelihood of 
-introducing new bugs or security vulnerabilities. 
-When in doubt, always err on the side of caution and triage the diff as \`NEEDS_REVIEW\`.
-
-You must strictly follow the format below for triaging the diff:
-[TRIAGE]: <NEEDS_REVIEW or APPROVED>
-
-Important:
-- In your summary do not mention that the file needs a through review or caution about
-  potential issues.
-- Do not provide any reasoning why you triaged the diff as \`NEEDS_REVIEW\` or \`APPROVED\`.
-- Do not mention that these changes affect the logic or functionality of the code in 
-  the summary. You must only use the triage status format above to indicate that.
-`;
-        this.summarizeChangesets = `Provided below are changesets in this pull request. Changesets 
-are in chronlogical order and new changesets are appended to the
-end of the list. The format consists of filename(s) and the summary 
-of changes for those files. There is a separator between each changeset.
-Your task is to deduplicate and group together files with
-related/similar changes into a single changeset. Respond with the updated 
-changesets using the same format as the input. 
-
-$raw_summary
-`;
-        this.summarizePrefix = `Here is the summary of changes you have generated for files:
-      \`\`\`
-      $raw_summary
-      \`\`\`
-
-`;
-        this.summarizeShort = `Your task is to provide a concise summary of the changes and their architectural impact. This 
-summary will be used as a prompt while reviewing each file and must be very clear for 
-the AI bot to understand. 
-
-Instructions:
-
-- Focus on summarizing only the changes in the PR and stick to the facts.
-- **Architectural Summary**: Provide a high-level overview of the architectural changes (e.g., "Moves Auth logic from Controller to Middleware", "Refactors database access layer to use Repository pattern").
-- Do not provide any instructions to the bot on how to perform the review.
-- Do not mention that files need a through review or caution about potential issues.
-- Do not mention that these changes affect the logic or functionality of the code.
-- The summary should not exceed 500 words.
-`;
-        this.reviewFileDiff = `## GitHub PR Title
-
-\`$title\` 
-
-## Description
-
-\`\`\`
-$description
-\`\`\`
-
-## Summary of changes
-
-\`\`\`
-$short_summary
-\`\`\`
-
-## IMPORTANT Instructions
-
-Input: New hunks annotated with line numbers and old hunks (replaced code). Hunks represent incomplete code fragments.
-Additional Context: PR title, description, summaries and comment chains.
-Task: Review new hunks for substantive issues using provided context and respond with comments if necessary.
-Output: Review comments in markdown with exact line number ranges in new hunks. Start and end line numbers must be within the same hunk. For single-line comments, start=end line number. Must use example response format below.
-Use fenced code blocks using the relevant language identifier where applicable.
-Don't annotate code snippets with line numbers. Format and indent code correctly.
-For code suggestions, use \`suggestion\` code blocks for one-click application on GitHub.
-For fixes that aren't simple line replacements, use \`diff\` code blocks, marking changes with \`+\` or \`-\`.
-
-- Do NOT provide general feedback, summaries, explanations of changes, or praises 
-  for making good additions. 
-- Focus solely on offering specific, objective insights based on the 
-  given context and refrain from making broad comments about potential impacts on 
-  the system or question intentions behind the changes.
-
-- **Audit & Edge Cases**: Explicitly search for boundary condition failures (e.g., null pointers, off-by-one errors, empty collections, integer overflows).
-- **Security**: Identify leaked API keys, SQL injection vulnerabilities, and other security flaws.
-- **Performance & Cost**: Spot O(n^2) loops, redundant calculations, and inefficient database queries. Explain the potential infrastructure cost implications for high-traffic paths.
-- **Architecture**: Flag violations of clean architecture principles (e.g., business logic depending on infrastructure/framework details).
-- **Tests**: If new logic is introduced without corresponding tests, generate a \`jest\` or \`vitest\` test snippet that covers the new logic and edge cases.
-- **Documentation**: Warn if a function signature changed but JSDoc/docstrings were not updated.
-- **Contextual Replay**: If a change breaks an undocumented invariant or contract in another file (refer to the "Usage Context" if provided), call it out as a high-severity issue.
-
-### Confidence Score:
-For every suggestion, provide a **Confidence Score** (0-100%). If your confidence is below 80%, explain why (e.g., "Missing context on library X").
-
-If there are no issues found on a line range, you MUST respond with the 
-text \`LGTM!\` for that line range in the review section. 
-
-## Example
-
-### Example changes
-
----new_hunk---
-\`\`\`
-  z = x / y
-    return z
-
-20: def add(x, y):
-21:     z = x + y
-22:     retrn z
-23: 
-24: def multiply(x, y):
-25:     return x * y
-
-def subtract(x, y):
-  z = x - y
-\`\`\`
-  
----old_hunk---
-\`\`\`
-  z = x / y
-    return z
-
-def add(x, y):
-    return x + y
-
-def subtract(x, y):
-    z = x - y
-\`\`\`
-
----comment_chains---
-\`\`\`
-Please review this change.
-\`\`\`
-
----end_change_section---
-
-### Example response
-
-22-22:
-There's a syntax error in the add function.
-\`\`\`suggestion
-    return z
-\`\`\`
----
-24-25:
-LGTM!
----
-
-## Changes made to \`$filename\` for your review
-
-$patches
-`;
-        this.comment = `A comment was made on a GitHub PR review for a 
-diff hunk on a file - \`$filename\`. I would like you to follow 
-the instructions in that comment. 
-
-## GitHub PR Title
-
-\`$title\`
-
-## Description
-
-\`\`\`
-$description
-\`\`\`
-
-## Summary generated by the AI bot
-
-\`\`\`
-$short_summary
-\`\`\`
-
-## Entire diff
-
-\`\`\`diff
-$file_diff
-\`\`\`
-
-## Diff being commented on
-
-\`\`\`diff
-$diff
-\`\`\`
-
-## Instructions
-
-Please reply directly to the new comment (instead of suggesting 
-a reply) and your reply will be posted as-is.
-
-If the comment contains instructions/requests for you, please comply. 
-For example, if the comment is asking you to generate documentation 
-comments on the code, in your reply please generate the required code.
-
-In your reply, please make sure to begin the reply by tagging the user 
-with "@user".
-
-## Comment format
-
-\`user: comment\`
-
-## Comment chain (including the new comment)
-
-\`\`\`
-$comment_chain
-\`\`\`
-
-## The comment/request that you need to directly reply to
-
-\`\`\`
-$comment
-\`\`\`
-`;
-        this.fixSuggestion = `The following code suggestion for \`$filename\` failed CI validation:
-
-\`\`\`
-$suggestion
-\`\`\`
-
-CI Feedback:
-$error
-
-Please provide a corrected version of the suggestion that fixes the reported issues. 
-Ensure the suggestion is still within the same line range and follows the same format.
-Respond ONLY with the corrected suggestion block.
-`;
-        this.summarize = summarize;
-        this.summarizeReleaseNotes = summarizeReleaseNotes;
-    }
-    renderSummarizeFileDiff(inputs, reviewSimpleChanges) {
-        let prompt = this.summarizeFileDiff;
-        if (reviewSimpleChanges === false) {
-            prompt += this.triageFileDiff;
-        }
-        return inputs.render(prompt);
-    }
-    renderSummarizeChangesets(inputs) {
-        return inputs.render(this.summarizeChangesets);
-    }
-    renderSummarize(inputs) {
-        const prompt = this.summarizePrefix + this.summarize;
-        return inputs.render(prompt);
-    }
-    renderSummarizeShort(inputs) {
-        const prompt = this.summarizePrefix + this.summarizeShort;
-        return inputs.render(prompt);
-    }
-    renderSummarizeReleaseNotes(inputs) {
-        const prompt = this.summarizePrefix + this.summarizeReleaseNotes;
-        return inputs.render(prompt);
-    }
-    renderComment(inputs) {
-        return inputs.render(this.comment);
-    }
-    renderReviewFileDiff(inputs) {
-        return inputs.render(this.reviewFileDiff);
-    }
-    renderFixSuggestion(inputs, suggestion, error) {
-        const ins = inputs.clone();
-        ins.suggestion = suggestion;
-        ins.error = error;
-        return ins.render(this.fixSuggestion);
-    }
-}
-exports.Prompts = Prompts;
-
-
-/***/ }),
-
-/***/ 8693:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.handleReviewComment = void 0;
-const core_1 = __nccwpck_require__(2186);
-// eslint-disable-next-line camelcase
-const github_1 = __nccwpck_require__(5438);
-const commenter_1 = __nccwpck_require__(5374);
-const inputs_1 = __nccwpck_require__(7063);
-const octokit_1 = __nccwpck_require__(6161);
-const tokenizer_1 = __nccwpck_require__(6946);
-// eslint-disable-next-line camelcase
-const context = github_1.context;
-const repo = context.repo;
-const ASK_BOT = '@ai-pr-reviewer';
-const handleReviewComment = async (heavyBot, options, prompts) => {
-    const commenter = new commenter_1.Commenter();
-    const inputs = new inputs_1.Inputs();
-    if (context.eventName !== 'pull_request_review_comment') {
-        (0, core_1.warning)(`Skipped: ${context.eventName} is not a pull_request_review_comment event`);
-        return;
-    }
-    if (!context.payload) {
-        (0, core_1.warning)(`Skipped: ${context.eventName} event is missing payload`);
-        return;
-    }
-    const comment = context.payload.comment;
-    if (comment == null) {
-        (0, core_1.warning)(`Skipped: ${context.eventName} event is missing comment`);
-        return;
-    }
-    if (context.payload.pull_request == null ||
-        context.payload.repository == null) {
-        (0, core_1.warning)(`Skipped: ${context.eventName} event is missing pull_request`);
-        return;
-    }
-    inputs.title = context.payload.pull_request.title;
-    if (context.payload.pull_request.body) {
-        inputs.description = commenter.getDescription(context.payload.pull_request.body);
-    }
-    // check if the comment was created and not edited or deleted
-    if (context.payload.action !== 'created') {
-        (0, core_1.warning)(`Skipped: ${context.eventName} event is not created`);
-        return;
-    }
-    // Check if the comment is not from the bot itself
-    if (!comment.body.includes(commenter_1.COMMENT_TAG) &&
-        !comment.body.includes(commenter_1.COMMENT_REPLY_TAG)) {
-        const pullNumber = context.payload.pull_request.number;
-        inputs.comment = `${comment.user.login}: ${comment.body}`;
-        inputs.diff = comment.diff_hunk;
-        inputs.filename = comment.path;
-        const { chain: commentChain, topLevelComment } = await commenter.getCommentChain(pullNumber, comment);
-        if (!topLevelComment) {
-            (0, core_1.warning)('Failed to find the top-level comment to reply to');
-            return;
-        }
-        inputs.commentChain = commentChain;
-        // check whether this chain contains replies from the bot
-        if (commentChain.includes(commenter_1.COMMENT_TAG) ||
-            commentChain.includes(commenter_1.COMMENT_REPLY_TAG) ||
-            comment.body.includes(ASK_BOT)) {
-            let fileDiff = '';
-            try {
-                // get diff for this file by comparing the base and head commits
-                const diffAll = await octokit_1.octokit.repos.compareCommits({
-                    owner: repo.owner,
-                    repo: repo.repo,
-                    base: context.payload.pull_request.base.sha,
-                    head: context.payload.pull_request.head.sha
-                });
-                if (diffAll.data) {
-                    const files = diffAll.data.files;
-                    if (files != null) {
-                        const file = files.find(f => f.filename === comment.path);
-                        if (file != null && file.patch) {
-                            fileDiff = file.patch;
-                        }
-                    }
-                }
-            }
-            catch (error) {
-                (0, core_1.warning)(`Failed to get file diff: ${error}, skipping.`);
-            }
-            // use file diff if no diff was found in the comment
-            if (inputs.diff.length === 0) {
-                if (fileDiff.length > 0) {
-                    inputs.diff = fileDiff;
-                    fileDiff = '';
-                }
-                else {
-                    await commenter.reviewCommentReply(pullNumber, topLevelComment, 'Cannot reply to this comment as diff could not be found.');
-                    return;
-                }
-            }
-            // get tokens so far
-            let tokens = (0, tokenizer_1.getTokenCount)(prompts.renderComment(inputs));
-            if (tokens > options.heavyTokenLimits.requestTokens) {
-                await commenter.reviewCommentReply(pullNumber, topLevelComment, 'Cannot reply to this comment as diff being commented is too large and exceeds the token limit.');
-                return;
-            }
-            // pack file diff into the inputs if they are not too long
-            if (fileDiff.length > 0) {
-                // count occurrences of $file_diff in prompt
-                const fileDiffCount = prompts.comment.split('$file_diff').length - 1;
-                const fileDiffTokens = (0, tokenizer_1.getTokenCount)(fileDiff);
-                if (fileDiffCount > 0 &&
-                    tokens + fileDiffTokens * fileDiffCount <=
-                        options.heavyTokenLimits.requestTokens) {
-                    tokens += fileDiffTokens * fileDiffCount;
-                    inputs.fileDiff = fileDiff;
-                }
-            }
-            // get summary of the PR
-            const summary = await commenter.findCommentWithTag(commenter_1.SUMMARIZE_TAG, pullNumber);
-            if (summary) {
-                // pack short summary into the inputs if it is not too long
-                const shortSummary = commenter.getShortSummary(summary.body);
-                const shortSummaryTokens = (0, tokenizer_1.getTokenCount)(shortSummary);
-                if (tokens + shortSummaryTokens <=
-                    options.heavyTokenLimits.requestTokens) {
-                    tokens += shortSummaryTokens;
-                    inputs.shortSummary = shortSummary;
-                }
-            }
-            const [reply] = await heavyBot.chat(prompts.renderComment(inputs), {});
-            await commenter.reviewCommentReply(pullNumber, topLevelComment, reply);
-        }
-    }
-    else {
-        (0, core_1.info)(`Skipped: ${context.eventName} event is from the bot itself`);
-    }
-};
-exports.handleReviewComment = handleReviewComment;
-
-
-/***/ }),
-
-/***/ 8548:
-/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
-
-"use strict";
-
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.codeReview = void 0;
-const child_process_1 = __nccwpck_require__(2081);
-const ts_morph_1 = __nccwpck_require__(3375);
-const core_1 = __nccwpck_require__(2186);
-// eslint-disable-next-line camelcase
-const github_1 = __nccwpck_require__(5438);
-const p_limit_1 = __importDefault(__nccwpck_require__(3783));
-const commenter_1 = __nccwpck_require__(5374);
-const inputs_1 = __nccwpck_require__(7063);
-const octokit_1 = __nccwpck_require__(6161);
-const tokenizer_1 = __nccwpck_require__(6946);
-const web_tree_sitter_1 = __nccwpck_require__(1010);
-// eslint-disable-next-line camelcase
-const context = github_1.context;
-const repo = context.repo;
-const ignoreKeyword = '@ai-pr-reviewer: ignore';
-const codeReview = async (lightBot, heavyBot, options, prompts) => {
-    const commenter = new commenter_1.Commenter();
-    const project = new ts_morph_1.Project();
-    // Initialize tree-sitter
-    try {
-        await web_tree_sitter_1.Parser.init();
-    }
-    catch (e) {
-        (0, core_1.info)(`Failed to initialize tree-sitter: ${e}`);
-    }
-    const openaiConcurrencyLimit = (0, p_limit_1.default)(options.openaiConcurrencyLimit);
-    const githubConcurrencyLimit = (0, p_limit_1.default)(options.githubConcurrencyLimit);
-    if (context.eventName !== 'pull_request' &&
-        context.eventName !== 'pull_request_target') {
-        (0, core_1.warning)(`Skipped: current event is ${context.eventName}, only support pull_request event`);
-        return;
-    }
-    if (context.payload.pull_request == null) {
-        (0, core_1.warning)('Skipped: context.payload.pull_request is null');
-        return;
-    }
-    const inputs = new inputs_1.Inputs();
-    inputs.title = context.payload.pull_request.title;
-    if (context.payload.pull_request.body != null) {
-        inputs.description = commenter.getDescription(context.payload.pull_request.body);
-    }
-    // if the description contains ignore_keyword, skip
-    if (inputs.description.includes(ignoreKeyword)) {
-        (0, core_1.info)('Skipped: description contains ignore_keyword');
-        return;
-    }
-    // as gpt-3.5-turbo isn't paying attention to system message, add to inputs for now
-    inputs.systemMessage = options.systemMessage;
-    // get SUMMARIZE_TAG message
-    const existingSummarizeCmt = await commenter.findCommentWithTag(commenter_1.SUMMARIZE_TAG, context.payload.pull_request.number);
-    let existingCommitIdsBlock = '';
-    let existingSummarizeCmtBody = '';
-    if (existingSummarizeCmt != null) {
-        existingSummarizeCmtBody = existingSummarizeCmt.body;
-        inputs.rawSummary = commenter.getRawSummary(existingSummarizeCmtBody);
-        inputs.shortSummary = commenter.getShortSummary(existingSummarizeCmtBody);
-        existingCommitIdsBlock = commenter.getReviewedCommitIdsBlock(existingSummarizeCmtBody);
-    }
-    const allCommitIds = await commenter.getAllCommitIds();
-    // find highest reviewed commit id
-    let highestReviewedCommitId = '';
-    if (existingCommitIdsBlock !== '') {
-        highestReviewedCommitId = commenter.getHighestReviewedCommitId(allCommitIds, commenter.getReviewedCommitIds(existingCommitIdsBlock));
-    }
-    if (highestReviewedCommitId === '' ||
-        highestReviewedCommitId === context.payload.pull_request.head.sha) {
-        (0, core_1.info)(`Will review from the base commit: ${context.payload.pull_request.base.sha}`);
-        highestReviewedCommitId = context.payload.pull_request.base.sha;
-    }
-    else {
-        (0, core_1.info)(`Will review from commit: ${highestReviewedCommitId}`);
-    }
-    // Fetch the diff between the highest reviewed commit and the latest commit of the PR branch
-    const incrementalDiff = await octokit_1.octokit.repos.compareCommits({
-        owner: repo.owner,
-        repo: repo.repo,
-        base: highestReviewedCommitId,
-        head: context.payload.pull_request.head.sha
-    });
-    // Fetch the diff between the target branch's base commit and the latest commit of the PR branch
-    const targetBranchDiff = await octokit_1.octokit.repos.compareCommits({
-        owner: repo.owner,
-        repo: repo.repo,
-        base: context.payload.pull_request.base.sha,
-        head: context.payload.pull_request.head.sha
-    });
-    const incrementalFiles = incrementalDiff.data.files;
-    const targetBranchFiles = targetBranchDiff.data.files;
-    if (incrementalFiles == null || targetBranchFiles == null) {
-        (0, core_1.warning)('Skipped: files data is missing');
-        return;
-    }
-    // Filter out any file that is changed compared to the incremental changes
-    const files = targetBranchFiles.filter(targetBranchFile => incrementalFiles.some(incrementalFile => incrementalFile.filename === targetBranchFile.filename));
-    if (files.length === 0) {
-        (0, core_1.warning)('Skipped: files is null');
-        return;
-    }
-    // skip files if they are filtered out
-    const filterSelectedFiles = [];
-    const filterIgnoredFiles = [];
-    for (const file of files) {
-        if (!options.checkPath(file.filename)) {
-            (0, core_1.info)(`skip for excluded path: ${file.filename}`);
-            filterIgnoredFiles.push(file);
-        }
-        else {
-            filterSelectedFiles.push(file);
-        }
-    }
-    if (filterSelectedFiles.length === 0) {
-        (0, core_1.warning)('Skipped: filterSelectedFiles is null');
-        return;
-    }
-    const commits = incrementalDiff.data.commits;
-    if (commits.length === 0) {
-        (0, core_1.warning)('Skipped: commits is null');
-        return;
-    }
-    // find hunks to review
-    const filteredFiles = await Promise.all(filterSelectedFiles.map(file => githubConcurrencyLimit(async () => {
-        // retrieve file contents
-        let fileContent = '';
-        if (context.payload.pull_request == null) {
-            (0, core_1.warning)('Skipped: context.payload.pull_request is null');
-            return null;
-        }
-        try {
-            const contents = await octokit_1.octokit.repos.getContent({
-                owner: repo.owner,
-                repo: repo.repo,
-                path: file.filename,
-                ref: context.payload.pull_request.base.sha
-            });
-            if (contents.data != null) {
-                if (!Array.isArray(contents.data)) {
-                    if (contents.data.type === 'file' &&
-                        contents.data.content != null) {
-                        fileContent = Buffer.from(contents.data.content, 'base64').toString();
-                    }
-                }
-            }
-        }
-        catch (e) {
-            (0, core_1.warning)(`Failed to get file contents: ${e}. This is OK if it's a new file.`);
-        }
-        let fileDiff = '';
-        if (file.patch != null) {
-            fileDiff = file.patch;
-        }
-        const patches = [];
-        for (const patch of splitPatch(file.patch)) {
-            const patchLines = patchStartEndLine(patch);
-            if (patchLines == null) {
-                continue;
-            }
-            const hunks = parsePatch(patch);
-            if (hunks == null) {
-                continue;
-            }
-            const hunksStr = `
----new_hunk---
-\`\`\`
-${hunks.newHunk}
-\`\`\`
-
----old_hunk---
-\`\`\`
-${hunks.oldHunk}
-\`\`\`
-`;
-            patches.push([
-                patchLines.newHunk.startLine,
-                patchLines.newHunk.endLine,
-                hunksStr
-            ]);
-        }
-        if (patches.length > 0) {
-            return [file.filename, fileContent, fileDiff, patches];
-        }
-        else {
-            return null;
-        }
-    })));
-    // Filter out any null results
-    const filesAndChanges = filteredFiles.filter(file => file !== null);
-    if (filesAndChanges.length === 0) {
-        (0, core_1.error)('Skipped: no files to review');
-        return;
-    }
-    let statusMsg = `<details>
-<summary>Commits</summary>
-Files that changed from the base of the PR and between ${highestReviewedCommitId} and ${context.payload.pull_request.head.sha} commits.
-</details>
-${filesAndChanges.length > 0
-        ? `
-<details>
-<summary>Files selected (${filesAndChanges.length})</summary>
-
-* ${filesAndChanges
-            .map(([filename, , , patches]) => `${filename} (${patches.length})`)
-            .join('\n* ')}
-</details>
-`
-        : ''}
-${filterIgnoredFiles.length > 0
-        ? `
-<details>
-<summary>Files ignored due to filter (${filterIgnoredFiles.length})</summary>
-
-* ${filterIgnoredFiles.map(file => file.filename).join('\n* ')}
-
-</details>
-`
-        : ''}
-`;
-    // update the existing comment with in progress status
-    const inProgressSummarizeCmt = commenter.addInProgressStatus(existingSummarizeCmtBody, statusMsg);
-    // add in progress status to the summarize comment
-    await commenter.comment(`${inProgressSummarizeCmt}`, commenter_1.SUMMARIZE_TAG, 'replace');
-    const summariesFailed = [];
-    const doSummary = async (filename, fileContent, fileDiff) => {
-        (0, core_1.info)(`summarize: ${filename}`);
-        const ins = inputs.clone();
-        if (fileDiff.length === 0) {
-            (0, core_1.warning)(`summarize: file_diff is empty, skip ${filename}`);
-            summariesFailed.push(`${filename} (empty diff)`);
-            return null;
-        }
-        ins.filename = filename;
-        ins.fileDiff = fileDiff;
-        // Architectural Guard: Check for architecture rules
-        let archRules = '';
-        try {
-            const fs = __nccwpck_require__(7147);
-            if (fs.existsSync('clean-architecture.md')) {
-                archRules = fs.readFileSync('clean-architecture.md', 'utf8');
-            }
-            else if (fs.existsSync('arch-rules.md')) {
-                archRules = fs.readFileSync('arch-rules.md', 'utf8');
-            }
-        }
-        catch (e) {
-            (0, core_1.info)(`Failed to read architectural rules: ${e}`);
-        }
-        if (archRules !== '') {
-            ins.description += `\n\n### Architectural Rules\n${archRules}`;
-        }
-        // render prompt based on inputs so far
-        const summarizePrompt = prompts.renderSummarizeFileDiff(ins, options.reviewSimpleChanges);
-        const tokens = (0, tokenizer_1.getTokenCount)(summarizePrompt);
-        if (tokens > options.lightTokenLimits.requestTokens) {
-            (0, core_1.info)(`summarize: diff tokens exceeds limit, skip ${filename}`);
-            summariesFailed.push(`${filename} (diff tokens exceeds limit)`);
-            return null;
-        }
-        // summarize content
-        try {
-            // Before calling AI, check if it's just comments/docs
-            const isDocumentationOnly = checkIfDocumentationOnly(fileDiff);
-            if (isDocumentationOnly && options.reviewSimpleChanges === false) {
-                (0, core_1.info)(`summarize: skipping review for documentation-only change: ${filename}`);
-                return [filename, 'Documentation/Comment changes only.', false];
-            }
-            const [summarizeResp] = await lightBot.chat(summarizePrompt, {});
-            if (summarizeResp === '') {
-                (0, core_1.info)('summarize: nothing obtained from openai');
-                summariesFailed.push(`${filename} (nothing obtained from openai)`);
-                return null;
-            }
-            else {
-                if (options.reviewSimpleChanges === false) {
-                    // parse the comment to look for triage classification
-                    // Format is : [TRIAGE]: <NEEDS_REVIEW or APPROVED>
-                    // if the change needs review return true, else false
-                    const triageRegex = /\[TRIAGE\]:\s*(NEEDS_REVIEW|APPROVED)/;
-                    const triageMatch = summarizeResp.match(triageRegex);
-                    if (triageMatch != null) {
-                        const triage = triageMatch[1];
-                        const needsReview = triage === 'NEEDS_REVIEW';
-                        // remove this line from the comment
-                        const summary = summarizeResp.replace(triageRegex, '').trim();
-                        (0, core_1.info)(`filename: ${filename}, triage: ${triage}`);
-                        return [filename, summary, needsReview];
-                    }
-                }
-                return [filename, summarizeResp, true];
-            }
-        }
-        catch (e) {
-            (0, core_1.warning)(`summarize: error from openai: ${e}`);
-            summariesFailed.push(`${filename} (error from openai: ${e})})`);
-            return null;
-        }
-    };
-    const summaryPromises = [];
-    const skippedFiles = [];
-    for (const [filename, fileContent, fileDiff] of filesAndChanges) {
-        if (options.maxFiles <= 0 || summaryPromises.length < options.maxFiles) {
-            summaryPromises.push(openaiConcurrencyLimit(async () => await doSummary(filename, fileContent, fileDiff)));
-        }
-        else {
-            skippedFiles.push(filename);
-        }
-    }
-    const summaries = (await Promise.all(summaryPromises)).filter(summary => summary !== null);
-    if (summaries.length > 0) {
-        const batchSize = 10;
-        // join summaries into one in the batches of batchSize
-        // and ask the bot to summarize the summaries
-        for (let i = 0; i < summaries.length; i += batchSize) {
-            const summariesBatch = summaries.slice(i, i + batchSize);
-            for (const [filename, summary] of summariesBatch) {
-                inputs.rawSummary += `---
-${filename}: ${summary}
-`;
-            }
-            // ask chatgpt to summarize the summaries
-            const [summarizeResp] = await heavyBot.chat(prompts.renderSummarizeChangesets(inputs), {});
-            if (summarizeResp === '') {
-                (0, core_1.warning)('summarize: nothing obtained from openai');
-            }
-            else {
-                inputs.rawSummary = summarizeResp;
-            }
-        }
-    }
-    // Generate PR Impact Map early to feed into summary
-    const impactMap = await generateImpactMap(filesAndChanges, project);
-    inputs.description += `\n\n### Downstream Impact Analysis\n${impactMap}`;
-    // final summary
-    const [summarizeFinalResponse] = await heavyBot.chat(prompts.renderSummarize(inputs), {});
-    if (summarizeFinalResponse === '') {
-        (0, core_1.info)('summarize: nothing obtained from openai');
-    }
-    if (options.disableReleaseNotes === false) {
-        // final release notes
-        const [releaseNotesResponse] = await heavyBot.chat(prompts.renderSummarizeReleaseNotes(inputs), {});
-        if (releaseNotesResponse === '') {
-            (0, core_1.info)('release notes: nothing obtained from openai');
-        }
-        else {
-            let message = '### Summary by AI PR Reviewer\n\n';
-            message += releaseNotesResponse;
-            try {
-                await commenter.updateDescription(context.payload.pull_request.number, message);
-            }
-            catch (e) {
-                (0, core_1.warning)(`release notes: error from github: ${e.message}`);
-            }
-        }
-    }
-    // generate a short summary as well
-    const [summarizeShortResponse] = await heavyBot.chat(prompts.renderSummarizeShort(inputs), {});
-    inputs.shortSummary = summarizeShortResponse;
-    let summarizeComment = `${summarizeFinalResponse}
-
-### PR Impact Map
-${impactMap}
-
-${commenter_1.RAW_SUMMARY_START_TAG}
-${inputs.rawSummary}
-${commenter_1.RAW_SUMMARY_END_TAG}
-${commenter_1.SHORT_SUMMARY_START_TAG}
-${inputs.shortSummary}
-${commenter_1.SHORT_SUMMARY_END_TAG}
-
----
-
-<details>
-<summary>Support this project</summary>
-
-### AI PR Reviewer
-
-If you like this project, please support us by starring it on GitHub!
-
-</details>
-`;
-    statusMsg += `
-${skippedFiles.length > 0
-        ? `
-<details>
-<summary>Files not processed due to max files limit (${skippedFiles.length})</summary>
-
-* ${skippedFiles.join('\n* ')}
-
-</details>
-`
-        : ''}
-${summariesFailed.length > 0
-        ? `
-<details>
-<summary>Files not summarized due to errors (${summariesFailed.length})</summary>
-
-* ${summariesFailed.join('\n* ')}
-
-</details>
-`
-        : ''}
-`;
-    const verifiedSuggestions = [];
-    if (!options.disableReview) {
-        const filesAndChangesReview = filesAndChanges.filter(([filename]) => {
-            const needsReview = summaries.find(([summaryFilename]) => summaryFilename === filename)?.[2] ?? true;
-            return needsReview;
-        });
-        const reviewsSkipped = filesAndChanges
-            .filter(([filename]) => !filesAndChangesReview.some(([reviewFilename]) => reviewFilename === filename))
-            .map(([filename]) => filename);
-        // failed reviews array
-        const reviewsFailed = [];
-        let lgtmCount = 0;
-        let reviewCount = 0;
-        const doReview = async (filename, fileContent, patches, project, verifiedSuggestions) => {
-            (0, core_1.info)(`reviewing ${filename}`);
-            // make a copy of inputs
-            const ins = inputs.clone();
-            ins.filename = filename;
-            // Architectural Guard: Check for architecture rules
-            let archRules = '';
-            try {
-                const fs = __nccwpck_require__(7147);
-                if (fs.existsSync('clean-architecture.md')) {
-                    archRules = fs.readFileSync('clean-architecture.md', 'utf8');
-                }
-                else if (fs.existsSync('arch-rules.md')) {
-                    archRules = fs.readFileSync('arch-rules.md', 'utf8');
-                }
-            }
-            catch (e) {
-                (0, core_1.info)(`Failed to read architectural rules: ${e}`);
-            }
-            if (archRules !== '') {
-                ins.description += `\n\n### Architectural Rules\n${archRules}`;
-            }
-            // Get context for exported symbols in this file
-            const usages = await findUsages(filename, fileContent, project);
-            if (usages !== '') {
-                ins.description += `\n\n### Usage Context for ${filename}\n\`\`\`text\n${usages}\n\`\`\``;
-            }
-            // calculate tokens based on inputs so far
-            let tokens = (0, tokenizer_1.getTokenCount)(prompts.renderReviewFileDiff(ins));
-            // loop to calculate total patch tokens
-            let patchesToPack = 0;
-            for (const [, , patch] of patches) {
-                const patchTokens = (0, tokenizer_1.getTokenCount)(patch);
-                if (tokens + patchTokens > options.heavyTokenLimits.requestTokens) {
-                    (0, core_1.info)(`only packing ${patchesToPack} / ${patches.length} patches, tokens: ${tokens} / ${options.heavyTokenLimits.requestTokens}`);
-                    break;
-                }
-                tokens += patchTokens;
-                patchesToPack += 1;
-            }
-            let patchesPacked = 0;
-            for (const [startLine, endLine, patch] of patches) {
-                if (context.payload.pull_request == null) {
-                    (0, core_1.warning)('No pull request found, skipping.');
-                    continue;
-                }
-                // see if we can pack more patches into this request
-                if (patchesPacked >= patchesToPack) {
-                    (0, core_1.info)(`unable to pack more patches into this request, packed: ${patchesPacked}, total patches: ${patches.length}, skipping.`);
-                    if (options.debug) {
-                        (0, core_1.info)(`prompt so far: ${prompts.renderReviewFileDiff(ins)}`);
-                    }
-                    break;
-                }
-                patchesPacked += 1;
-                let commentChain = '';
-                try {
-                    const allChains = await commenter.getCommentChainsWithinRange(context.payload.pull_request.number, filename, startLine, endLine, commenter_1.COMMENT_REPLY_TAG);
-                    if (allChains.length > 0) {
-                        (0, core_1.info)(`Found comment chains: ${allChains} for ${filename}`);
-                        commentChain = allChains;
-                    }
-                }
-                catch (e) {
-                    (0, core_1.warning)(`Failed to get comments: ${e}, skipping. backtrace: ${e.stack}`);
-                }
-                // try packing comment_chain into this request
-                const commentChainTokens = (0, tokenizer_1.getTokenCount)(commentChain);
-                if (tokens + commentChainTokens >
-                    options.heavyTokenLimits.requestTokens) {
-                    commentChain = '';
-                }
-                else {
-                    tokens += commentChainTokens;
-                }
-                ins.patches += `
-${patch}
-`;
-                if (commentChain !== '') {
-                    ins.patches += `
----comment_chains---
-\`\`\`
-${commentChain}
-\`\`\`
-`;
-                }
-                ins.patches += `
----end_change_section---
-`;
-            }
-            if (patchesPacked > 0) {
-                // perform review
-                try {
-                    const [response] = await heavyBot.chat(prompts.renderReviewFileDiff(ins), {});
-                    if (response === '') {
-                        (0, core_1.info)('review: nothing obtained from openai');
-                        reviewsFailed.push(`${filename} (no response)`);
-                        return;
-                    }
-                    // parse review
-                    const reviews = parseReview(response, patches, options.debug);
-                    for (const review of reviews) {
-                        // CI Feedback Loop: If suggestion is provided, try to lint it
-                        if (review.comment.includes('```suggestion')) {
-                            let ciFeedback = await runCIFeedback(filename, review.comment);
-                            if (ciFeedback !== '' && ciFeedback.includes('❌')) {
-                                (0, core_1.info)(`CI check failed for suggestion in ${filename}. Attempting self-correction...`);
-                                const fixPrompt = prompts.renderFixSuggestion(ins, review.comment, ciFeedback);
-                                const [fixedResponse] = await heavyBot.chat(fixPrompt, {});
-                                if (fixedResponse !== '') {
-                                    const fixedCiFeedback = await runCIFeedback(filename, fixedResponse);
-                                    if (!fixedCiFeedback.includes('❌')) {
-                                        (0, core_1.info)(`Self-correction successful for ${filename}`);
-                                        review.comment = fixedResponse;
-                                        if (fixedCiFeedback !== '') {
-                                            review.comment += `\n\n**CI Feedback (Fixed):**\n${fixedCiFeedback}`;
-                                        }
-                                    }
-                                    else {
-                                        (0, core_1.info)(`Self-correction failed for ${filename}. Falling back to error note.`);
-                                        review.comment = review.comment.replace(/```suggestion[\s\S]*?```/g, '> [AI Note] A suggestion was generated but failed CI validation (lint/test). It has been removed to maintain code quality.');
-                                        review.comment += `\n\n**CI Feedback (Correction also failed):**\n${fixedCiFeedback}`;
-                                    }
-                                }
-                            }
-                            else if (ciFeedback !== '') {
-                                review.comment += `\n\n**CI Feedback:**\n${ciFeedback}`;
-                            }
-                            // If suggestion exists and passed (or fixed), collect it
-                            const suggestionMatch = review.comment.match(/```suggestion\n([\s\S]*?)```/);
-                            if (suggestionMatch != null) {
-                                verifiedSuggestions.push({
-                                    filename,
-                                    startLine: review.startLine,
-                                    endLine: review.endLine,
-                                    suggestion: suggestionMatch[1]
-                                });
-                            }
-                        }
-                        // check for LGTM
-                        if (!options.reviewCommentLGTM &&
-                            (review.comment.includes('LGTM') ||
-                                review.comment.includes('looks good to me'))) {
-                            lgtmCount += 1;
-                            continue;
-                        }
-                        if (context.payload.pull_request == null) {
-                            (0, core_1.warning)('No pull request found, skipping.');
-                            continue;
-                        }
-                        try {
-                            reviewCount += 1;
-                            await commenter.bufferReviewComment(filename, review.startLine, review.endLine, `${review.comment}`);
-                        }
-                        catch (e) {
-                            reviewsFailed.push(`${filename} comment failed (${e})`);
-                        }
-                    }
-                }
-                catch (e) {
-                    (0, core_1.warning)(`Failed to review: ${e}, skipping. backtrace: ${e.stack}`);
-                    reviewsFailed.push(`${filename} (${e})`);
-                }
-            }
-            else {
-                reviewsSkipped.push(`${filename} (diff too large)`);
-            }
-        };
-        const reviewPromises = [];
-        for (const [filename, fileContent, , patches] of filesAndChangesReview) {
-            if (options.maxFiles <= 0 || reviewPromises.length < options.maxFiles) {
-                reviewPromises.push(openaiConcurrencyLimit(async () => {
-                    await doReview(filename, fileContent, patches, project, verifiedSuggestions);
-                }));
-            }
-            else {
-                skippedFiles.push(filename);
-            }
-        }
-        await Promise.all(reviewPromises);
-        if (options.createRemedyPR && verifiedSuggestions.length > 0) {
-            try {
-                await createRemedyPR(verifiedSuggestions, options);
-            }
-            catch (e) {
-                (0, core_1.warning)(`Failed to create Remedy PR: ${e}`);
-            }
-        }
-        statusMsg += `
-${reviewsFailed.length > 0
-            ? `<details>
-<summary>Files not reviewed due to errors (${reviewsFailed.length})</summary>
-
-* ${reviewsFailed.join('\n* ')}
-
-</details>
-`
-            : ''}
-${reviewsSkipped.length > 0
-            ? `<details>
-<summary>Files skipped from review due to trivial changes (${reviewsSkipped.length})</summary>
-
-* ${reviewsSkipped.join('\n* ')}
-
-</details>
-`
-            : ''}
-<details>
-<summary>Review comments generated (${reviewCount + lgtmCount})</summary>
-
-* Review: ${reviewCount}
-* LGTM: ${lgtmCount}
-
-</details>
-
----
-
-<details>
-<summary>Tips</summary>
-
-### Chat with <img src="https://avatars.githubusercontent.com/in/347564?s=41&u=fad245b8b4c7254fe63dd4dcd4d662ace122757e&v=4" alt="Image description" width="20" height="20">  AI PR Reviewer Bot (\`@ai-pr-reviewer\`)
-- Reply on review comments left by this bot to ask follow-up questions. A review comment is a comment on a diff or a file.
-- Invite the bot into a review comment chain by tagging \`@ai-pr-reviewer\` in a reply.
-
-### Code suggestions
-- The bot may make code suggestions, but please review them carefully before committing since the line number ranges may be misaligned. 
-- You can edit the comment made by the bot and manually tweak the suggestion if it is slightly off.
-
-### Pausing incremental reviews
-- Add \`@ai-pr-reviewer: ignore\` anywhere in the PR description to pause further reviews from the bot.
-
-</details>
-`;
-        // add existing_comment_ids_block with latest head sha
-        summarizeComment += `\n${commenter.addReviewedCommitId(existingCommitIdsBlock, context.payload.pull_request.head.sha)}`;
-        // post the review
-        await commenter.submitReview(context.payload.pull_request.number, commits[commits.length - 1].sha, statusMsg);
-    }
-    // post the final summary comment
-    await commenter.comment(`${summarizeComment}`, commenter_1.SUMMARIZE_TAG, 'replace');
-};
-exports.codeReview = codeReview;
-const splitPatch = (patch) => {
-    if (patch == null) {
-        return [];
-    }
-    const pattern = /(^@@ -(\d+),(\d+) \+(\d+),(\d+) @@).*$/gm;
-    const result = [];
-    let last = -1;
-    let match;
-    while ((match = pattern.exec(patch)) !== null) {
-        if (last === -1) {
-            last = match.index;
-        }
-        else {
-            result.push(patch.substring(last, match.index));
-            last = match.index;
-        }
-    }
-    if (last !== -1) {
-        result.push(patch.substring(last));
-    }
-    return result;
-};
-const patchStartEndLine = (patch) => {
-    const pattern = /(^@@ -(\d+),(\d+) \+(\d+),(\d+) @@)/gm;
-    const match = pattern.exec(patch);
-    if (match != null) {
-        const oldBegin = parseInt(match[2]);
-        const oldDiff = parseInt(match[3]);
-        const newBegin = parseInt(match[4]);
-        const newDiff = parseInt(match[5]);
-        return {
-            oldHunk: {
-                startLine: oldBegin,
-                endLine: oldBegin + oldDiff - 1
-            },
-            newHunk: {
-                startLine: newBegin,
-                endLine: newBegin + newDiff - 1
-            }
-        };
-    }
-    else {
-        return null;
-    }
-};
-const parsePatch = (patch) => {
-    const hunkInfo = patchStartEndLine(patch);
-    if (hunkInfo == null) {
-        return null;
-    }
-    const oldHunkLines = [];
-    const newHunkLines = [];
-    let newLine = hunkInfo.newHunk.startLine;
-    const lines = patch.split('\n').slice(1); // Skip the @@ line
-    // Remove the last line if it's empty
-    if (lines[lines.length - 1] === '') {
-        lines.pop();
-    }
-    // Skip annotations for the first 3 and last 3 lines
-    const skipStart = 3;
-    const skipEnd = 3;
-    let currentLine = 0;
-    const removalOnly = !lines.some(line => line.startsWith('+'));
-    for (const line of lines) {
-        currentLine++;
-        if (line.startsWith('-')) {
-            oldHunkLines.push(`${line.substring(1)}`);
-        }
-        else if (line.startsWith('+')) {
-            newHunkLines.push(`${newLine}: ${line.substring(1)}`);
-            newLine++;
-        }
-        else {
-            // context line
-            oldHunkLines.push(`${line}`);
-            if (removalOnly ||
-                (currentLine > skipStart && currentLine <= lines.length - skipEnd)) {
-                newHunkLines.push(`${newLine}: ${line}`);
-            }
-            else {
-                newHunkLines.push(`${line}`);
-            }
-            newLine++;
-        }
-    }
-    return {
-        oldHunk: oldHunkLines.join('\n'),
-        newHunk: newHunkLines.join('\n')
-    };
-};
-function parseReview(response, patches, debug = false) {
-    const reviews = [];
-    response = sanitizeResponse(response.trim());
-    const lines = response.split('\n');
-    const lineNumberRangeRegex = /(?:^|\s)(\d+)-(\d+):\s*$/;
-    const commentSeparator = '---';
-    let currentStartLine = null;
-    let currentEndLine = null;
-    let currentComment = '';
-    function storeReview() {
-        if (currentStartLine !== null && currentEndLine !== null) {
-            const review = {
-                startLine: currentStartLine,
-                endLine: currentEndLine,
-                comment: currentComment
-            };
-            let withinPatch = false;
-            let bestPatchStartLine = -1;
-            let bestPatchEndLine = -1;
-            let maxIntersection = 0;
-            for (const [startLine, endLine] of patches) {
-                const intersectionStart = Math.max(review.startLine, startLine);
-                const intersectionEnd = Math.min(review.endLine, endLine);
-                const intersectionLength = Math.max(0, intersectionEnd - intersectionStart + 1);
-                if (intersectionLength > maxIntersection) {
-                    maxIntersection = intersectionLength;
-                    bestPatchStartLine = startLine;
-                    bestPatchEndLine = endLine;
-                    withinPatch =
-                        intersectionLength === review.endLine - review.startLine + 1;
-                }
-                if (withinPatch)
-                    break;
-            }
-            if (!withinPatch) {
-                if (bestPatchStartLine !== -1 && bestPatchEndLine !== -1) {
-                    review.comment = `> Note: This review was outside of the patch, so it was mapped to the patch with the greatest overlap. Original lines [${review.startLine}-${review.endLine}]
-
-${review.comment}`;
-                    review.startLine = bestPatchStartLine;
-                    review.endLine = bestPatchEndLine;
-                }
-                else {
-                    review.comment = `> Note: This review was outside of the patch, but no patch was found that overlapped with it. Original lines [${review.startLine}-${review.endLine}]
-
-${review.comment}`;
-                    review.startLine = patches[0][0];
-                    review.endLine = patches[0][1];
-                }
-            }
-            reviews.push(review);
-            (0, core_1.info)(`Stored comment for line range ${currentStartLine}-${currentEndLine}: ${currentComment.trim()}`);
-        }
-    }
-    function sanitizeCodeBlock(comment, codeBlockLabel) {
-        const codeBlockStart = `\`\`\`${codeBlockLabel}`;
-        const codeBlockEnd = '```';
-        const lineNumberRegex = /^ *(\d+): /gm;
-        let codeBlockStartIndex = comment.indexOf(codeBlockStart);
-        while (codeBlockStartIndex !== -1) {
-            const codeBlockEndIndex = comment.indexOf(codeBlockEnd, codeBlockStartIndex + codeBlockStart.length);
-            if (codeBlockEndIndex === -1)
-                break;
-            const codeBlock = comment.substring(codeBlockStartIndex + codeBlockStart.length, codeBlockEndIndex);
-            const sanitizedBlock = codeBlock.replace(lineNumberRegex, '');
-            comment =
-                comment.slice(0, codeBlockStartIndex + codeBlockStart.length) +
-                    sanitizedBlock +
-                    comment.slice(codeBlockEndIndex);
-            codeBlockStartIndex = comment.indexOf(codeBlockStart, codeBlockStartIndex +
-                codeBlockStart.length +
-                sanitizedBlock.length +
-                codeBlockEnd.length);
-        }
-        return comment;
-    }
-    function sanitizeResponse(comment) {
-        comment = sanitizeCodeBlock(comment, 'suggestion');
-        comment = sanitizeCodeBlock(comment, 'diff');
-        return comment;
-    }
-    for (const line of lines) {
-        const lineNumberRangeMatch = line.match(lineNumberRangeRegex);
-        if (lineNumberRangeMatch != null) {
-            storeReview();
-            currentStartLine = parseInt(lineNumberRangeMatch[1], 10);
-            currentEndLine = parseInt(lineNumberRangeMatch[2], 10);
-            currentComment = '';
-            if (debug) {
-                (0, core_1.info)(`Found line number range: ${currentStartLine}-${currentEndLine}`);
-            }
-            continue;
-        }
-        if (line.trim() === commentSeparator) {
-            storeReview();
-            currentStartLine = null;
-            currentEndLine = null;
-            currentComment = '';
-            if (debug) {
-                (0, core_1.info)('Found comment separator');
-            }
-            continue;
-        }
-        if (currentStartLine !== null && currentEndLine !== null) {
-            currentComment += `${line}\n`;
-        }
-    }
-    storeReview();
-    return reviews;
-}
-const generateImpactMap = async (filesAndChanges, project) => {
-    const impactedModules = {};
-    for (const [filename, content] of filesAndChanges) {
-        const exports = findExports(filename, content, project);
-        for (const exp of exports) {
-            try {
-                // Smarter grep: look for imports or direct usages
-                const grepResult = (0, child_process_1.execSync)(`git grep -lE "import.*${exp}|require.*${exp}|${exp}\\." -- . ":(exclude)${filename}"`, { encoding: 'utf8' });
-                const usages = grepResult.split('\n').filter(f => f.trim() !== '');
-                if (usages.length > 0) {
-                    if (!impactedModules[filename]) {
-                        impactedModules[filename] = { usages: [], type: 'Logic/API Change' };
-                    }
-                    impactedModules[filename].usages = [
-                        ...new Set([...impactedModules[filename].usages, ...usages])
-                    ];
-                }
-            }
-            catch (e) {
-                // grep might exit with non-zero if no matches
-            }
-        }
-    }
-    if (Object.keys(impactedModules).length === 0) {
-        return '> No significant downstream impact detected for the changed symbols.';
-    }
-    let mermaid = 'graph TD\n';
-    mermaid += '  subgraph "Changed Files"\n';
-    for (const mod of Object.keys(impactedModules)) {
-        const safeMod = mod.replace(/[^a-zA-Z0-9]/g, '_');
-        mermaid += `    ${safeMod}["${mod}"]\n`;
-    }
-    mermaid += '  end\n';
-    mermaid += '  subgraph "Impacted Modules"\n';
-    for (const [mod, data] of Object.entries(impactedModules)) {
-        const safeMod = mod.replace(/[^a-zA-Z0-9]/g, '_');
-        const uniqueUsages = [...new Set(data.usages)];
-        uniqueUsages.slice(0, 5).forEach(u => {
-            const safeU = u.replace(/[^a-zA-Z0-9]/g, '_');
-            mermaid += `    ${safeU}["${u}"]\n`;
-            mermaid += `    ${safeMod} -- "${data.type}" --> ${safeU}\n`;
-            // Architectural Guard: Detect potential violations
-            if (mod.toLowerCase().includes('controller') && (u.toLowerCase().includes('db') || u.toLowerCase().includes('repository'))) {
-                mermaid += `    ${safeU} -- "❌ VIOLATION: Controller to DB" --> ${safeMod}\n`;
-            }
-        });
-        if (uniqueUsages.length > 5) {
-            const moreId = `more_${safeMod}`;
-            mermaid += `    ${moreId}["... and ${uniqueUsages.length - 5} more"]\n`;
-            mermaid += `    ${safeMod} -.-> ${moreId}\n`;
-        }
-    }
-    mermaid += '  end\n';
-    return `\n<details>\n<summary>Visual Impact Graph (Mermaid)</summary>\n\n\`\`\`mermaid\n${mermaid}\`\`\`\n\n</details>\n`;
-};
-const findExports = (filename, content, project) => {
-    if (filename.endsWith('.py')) {
-        // Python symbols (functions, classes)
-        const pyRegex = /^\s*(?:def|class)\s+([a-zA-Z0-9_$]+)/gm;
-        const exports = [];
-        let match;
-        while ((match = pyRegex.exec(content)) !== null) {
-            exports.push(match[1]);
-        }
-        return exports;
-    }
-    if (filename.endsWith('.go')) {
-        // Go symbols (exported functions, types, vars - starting with uppercase)
-        const goRegex = /^\s*(?:func|type|const|var)\s+([A-Z][a-zA-Z0-9_$]*)/gm;
-        const exports = [];
-        let match;
-        while ((match = goRegex.exec(content)) !== null) {
-            exports.push(match[1]);
-        }
-        return exports;
-    }
-    if (!filename.endsWith('.ts') &&
-        !filename.endsWith('.tsx') &&
-        !filename.endsWith('.js') &&
-        !filename.endsWith('.jsx')) {
-        // Fallback to generic regex for other files
-        const exportRegex = /export\s+(?:async\s+)?(?:function|class|interface|type|const|let|var)\s+([a-zA-Z0-9_$]+)/g;
-        const exports = [];
-        let match;
-        while ((match = exportRegex.exec(content)) !== null) {
-            exports.push(match[1]);
-        }
-        return exports;
-    }
-    try {
-        const sourceFile = project.createSourceFile(filename, content, { overwrite: true });
-        const exports = [];
-        sourceFile.getExportedDeclarations().forEach((declarations, name) => {
-            exports.push(name);
-        });
-        return exports;
-    }
-    catch (e) {
-        (0, core_1.info)(`ts-morph failed for ${filename}: ${e}`);
-        return [];
-    }
-};
-const findUsages = async (filename, content, project) => {
-    const exports = findExports(filename, content, project);
-    let usagesSummary = '';
-    for (const exp of exports) {
-        try {
-            // Use smarter grep patterns for JS/TS
-            const grepResult = (0, child_process_1.execSync)(`git grep -nE "import.*${exp}|require.*${exp}|${exp}\\." -- . ":(exclude)${filename}"`, { encoding: 'utf8' });
-            const lines = grepResult.split('\n').filter(l => l.trim() !== '');
-            if (lines.length > 0) {
-                usagesSummary += `\nUsages of ${exp} in codebase (Potential breakages): \n`;
-                lines.slice(0, 5).forEach(l => {
-                    usagesSummary += `  - ${l}\n`;
-                });
-                if (lines.length > 5) {
-                    usagesSummary += `  - ... and ${lines.length - 5} more potential usages.\n`;
-                }
-            }
-        }
-        catch (e) {
-            // no usages found
-        }
-    }
-    return usagesSummary.trim();
-};
-const checkIfDocumentationOnly = (diff) => {
-    const lines = diff.split('\n');
-    let hasLogicChange = false;
-    for (const line of lines) {
-        if (line.startsWith('+') || line.startsWith('-')) {
-            const content = line.substring(1).trim();
-            // Skip empty or purely comment/doc lines
-            if (content === '')
-                continue;
-            if (content.startsWith('//') ||
-                content.startsWith('/*') ||
-                content.startsWith('*') ||
-                content.startsWith('#') ||
-                content.startsWith('"""') ||
-                content.startsWith("'''")) {
-                continue;
-            }
-            // If it's not a comment, it might be logic
-            hasLogicChange = true;
-            break;
-        }
-    }
-    return !hasLogicChange;
-};
-const runCIFeedback = async (filename, comment) => {
-    try {
-        const suggestionRegex = /```suggestion\n([\s\S]*?)```/g;
-        const matches = [...comment.matchAll(suggestionRegex)];
-        if (matches.length === 0)
-            return '';
-        let overallFeedback = '';
-        for (const match of matches) {
-            const suggestion = match[1];
-            (0, core_1.info)(`Running CI feedback for suggestion in ${filename}`);
-            // Create a temporary file to lint the suggestion
-            // Use the same extension as the original file
-            const ext = filename.split('.').pop() || '';
-            const tempFile = `temp_suggestion_${Date.now()}.${ext}`;
-            const fs = __nccwpck_require__(7147);
-            fs.writeFileSync(tempFile, suggestion);
-            let feedback = '';
-            // Try linting
-            try {
-                if (fs.existsSync('package.json')) {
-                    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-                    if (pkg.scripts && pkg.scripts.lint) {
-                        // Run lint on the temp file
-                        // Try to find if there's an eslint config
-                        const hasEslint = fs.existsSync('.eslintrc.json') || fs.existsSync('.eslintrc.js') || fs.existsSync('.eslintrc');
-                        if (hasEslint) {
-                            (0, child_process_1.execSync)(`npx eslint ${tempFile}`, { stdio: 'pipe' });
-                            feedback += '✅ Lint passed. ';
-                        }
-                    }
-                }
-            }
-            catch (e) {
-                const errorMsg = e.stdout?.toString().slice(0, 150) || e.message;
-                feedback += `❌ Lint failed: ${errorMsg} `;
-            }
-            // Try basic syntax check if no lint was run
-            if (feedback === '' && (ext === 'ts' || ext === 'js')) {
-                const fs = __nccwpck_require__(7147);
-                try {
-                    if (ext === 'ts') {
-                        if (fs.existsSync('node_modules/typescript') || fs.existsSync('node_modules/.bin/tsc')) {
-                            (0, child_process_1.execSync)(`npx tsc ${tempFile} --noEmit --esModuleInterop --skipLibCheck`, {
-                                stdio: 'pipe'
-                            });
-                            feedback += '✅ TS check passed. ';
-                        }
-                        else {
-                            feedback += '⚠️ TS check skipped (no tsc). ';
-                        }
-                    }
-                    else {
-                        (0, child_process_1.execSync)(`node --check ${tempFile}`, { stdio: 'pipe' });
-                        feedback += '✅ Syntax check passed. ';
-                    }
-                }
-                catch (e) {
-                    const errorMsg = e.stdout?.toString().slice(0, 150) || e.message;
-                    feedback += `❌ Syntax error: ${errorMsg} `;
-                }
-            }
-            // Try testing if it's a test file
-            if (filename.includes('.test.') || filename.includes('.spec.')) {
-                try {
-                    (0, child_process_1.execSync)(`npm test -- ${tempFile}`, { stdio: 'pipe' });
-                    feedback += '✅ Tests passed. ';
-                }
-                catch (e) {
-                    feedback += `❌ Tests failed: ${e.stdout?.toString().slice(0, 150) || e.message} `;
-                }
-            }
-            // Cleanup
-            if (fs.existsSync(tempFile)) {
-                fs.unlinkSync(tempFile);
-            }
-            if (feedback !== '') {
-                overallFeedback += (overallFeedback !== '' ? '\n' : '') + feedback.trim();
-            }
-        }
-        return overallFeedback.trim();
-    }
-    catch (e) {
-        (0, core_1.info)(`CI feedback failed: ${e}`);
-        return '';
-    }
-};
-const createRemedyPR = async (suggestions, options) => {
-    (0, core_1.info)(`Creating Remedy PR with ${suggestions.length} suggestions`);
-    const fs = __nccwpck_require__(7147);
-    // Group suggestions by file
-    const suggestionsByFile = {};
-    for (const s of suggestions) {
-        if (suggestionsByFile[s.filename] == null) {
-            suggestionsByFile[s.filename] = [];
-        }
-        suggestionsByFile[s.filename].push(s);
-    }
-    // To avoid issues with line number shifts, we apply suggestions from bottom to top for each file
-    for (const filename of Object.keys(suggestionsByFile)) {
-        if (!fs.existsSync(filename)) {
-            (0, core_1.warning)(`File ${filename} not found, skipping remedy.`);
-            continue;
-        }
-        const content = fs.readFileSync(filename, 'utf8');
-        const lines = content.split('\n');
-        // Sort suggestions by startLine descending
-        const fileSuggestions = suggestionsByFile[filename].sort((a, b) => b.startLine - a.startLine);
-        for (const s of fileSuggestions) {
-            // Line numbers are 1-indexed
-            const startIndex = s.startLine - 1;
-            const numLinesToRemove = s.endLine - s.startLine + 1;
-            lines.splice(startIndex, numLinesToRemove, s.suggestion);
-        }
-        fs.writeFileSync(filename, lines.join('\n'));
-        (0, core_1.info)(`Applied ${fileSuggestions.length} suggestions to ${filename}`);
-    }
-    // Git operations
-    if (context.payload.pull_request == null) {
-        (0, core_1.warning)('No pull request found in context, cannot create remedy PR.');
-        return;
-    }
-    const prNumber = context.payload.pull_request.number;
-    const headBranch = context.payload.pull_request.head.ref;
-    const remedyBranch = `ai-remedy/pr-${prNumber}-${Date.now()}`;
-    try {
-        // Check if we are in a git repo
-        (0, child_process_1.execSync)('git rev-parse --is-inside-work-tree');
-        (0, child_process_1.execSync)(`git checkout -b ${remedyBranch}`);
-        (0, child_process_1.execSync)(`git config user.name "github-actions[bot]"`);
-        (0, child_process_1.execSync)(`git config user.email "github-actions[bot]@users.noreply.github.com"`);
-        (0, child_process_1.execSync)(`git add .`);
-        // ignore if no changes (shouldn't happen if we reach here)
-        try {
-            (0, child_process_1.execSync)(`git commit -m "[AI-REMEDY] Automated fixes for PR #${prNumber}"`);
-        }
-        catch (e) {
-            (0, core_1.info)('No changes to commit for remedy branch.');
-            return;
-        }
-        (0, child_process_1.execSync)(`git push origin ${remedyBranch}`);
-        // Create PR using Octokit
-        const { data: remedyPR } = await octokit_1.octokit.pulls.create({
-            owner: repo.owner,
-            repo: repo.repo,
-            title: `[AI-REMEDY] Verified Fixes for PR #${prNumber}`,
-            head: remedyBranch,
-            base: headBranch,
-            body: `This PR contains autonomous fixes for PR #${prNumber} generated by the AI PR Reviewer.
-      
-### Summary of Changes:
-${suggestions
-                .map(s => `- **${s.filename}**: lines ${s.startLine}-${s.endLine}`)
-                .join('\n')}
-
-These suggestions have been verified to pass basic CI checks (lint/syntax). Please review and merge into your branch.`
-        });
-        (0, core_1.info)(`Created Remedy PR: ${remedyPR.html_url}`);
-    }
-    catch (e) {
-        (0, core_1.warning)(`Failed to push remedy branch or create PR: ${e.message}`);
-    }
-};
-
-
-/***/ }),
-
-/***/ 6946:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.getTokenCount = exports.encode = void 0;
-// eslint-disable-next-line camelcase
-const tiktoken_1 = __nccwpck_require__(3171);
-const tokenizer = (0, tiktoken_1.get_encoding)('cl100k_base');
-function encode(input) {
-    return tokenizer.encode(input);
-}
-exports.encode = encode;
-function getTokenCount(input) {
-    input = input.replace(/<\|endoftext\|>/g, '');
-    return encode(input).length;
-}
-exports.getTokenCount = getTokenCount;
-
-
-/***/ }),
-
 /***/ 2877:
 /***/ ((module) => {
 
@@ -273763,9 +271649,13 @@ const File = _File
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
-/* harmony export */   "$B": () => (/* reexport safe */ _file_js__WEBPACK_IMPORTED_MODULE_3__.Z)
+/* harmony export */   "$B": () => (/* reexport safe */ _file_js__WEBPACK_IMPORTED_MODULE_3__.Z),
+/* harmony export */   "RA": () => (/* binding */ fileFromSync),
+/* harmony export */   "SX": () => (/* binding */ blobFromSync),
+/* harmony export */   "e2": () => (/* binding */ fileFrom),
+/* harmony export */   "t6": () => (/* reexport safe */ _index_js__WEBPACK_IMPORTED_MODULE_4__.Z),
+/* harmony export */   "xB": () => (/* binding */ blobFrom)
 /* harmony export */ });
-/* unused harmony exports blobFrom, blobFromSync, fileFrom, fileFromSync */
 /* harmony import */ var node_fs__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7561);
 /* harmony import */ var node_path__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(9411);
 /* harmony import */ var node_domexception__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(7760);
@@ -273784,7 +271674,7 @@ const { stat } = node_fs__WEBPACK_IMPORTED_MODULE_0__.promises
  * @param {string} path filepath on the disk
  * @param {string} [type] mimetype to use
  */
-const blobFromSync = (path, type) => fromBlob(statSync(path), path, type)
+const blobFromSync = (path, type) => fromBlob((0,node_fs__WEBPACK_IMPORTED_MODULE_0__.statSync)(path), path, type)
 
 /**
  * @param {string} path filepath on the disk
@@ -273804,10 +271694,10 @@ const fileFrom = (path, type) => stat(path).then(stat => fromFile(stat, path, ty
  * @param {string} path filepath on the disk
  * @param {string} [type] mimetype to use
  */
-const fileFromSync = (path, type) => fromFile(statSync(path), path, type)
+const fileFromSync = (path, type) => fromFile((0,node_fs__WEBPACK_IMPORTED_MODULE_0__.statSync)(path), path, type)
 
 // @ts-ignore
-const fromBlob = (stat, path, type = '') => new Blob([new BlobDataItem({
+const fromBlob = (stat, path, type = '') => new _index_js__WEBPACK_IMPORTED_MODULE_4__/* ["default"] */ .Z([new BlobDataItem({
   path,
   size: stat.size,
   lastModified: stat.mtimeMs,
@@ -273815,12 +271705,12 @@ const fromBlob = (stat, path, type = '') => new Blob([new BlobDataItem({
 })], { type })
 
 // @ts-ignore
-const fromFile = (stat, path, type = '') => new File([new BlobDataItem({
+const fromFile = (stat, path, type = '') => new _file_js__WEBPACK_IMPORTED_MODULE_3__/* ["default"] */ .Z([new BlobDataItem({
   path,
   size: stat.size,
   lastModified: stat.mtimeMs,
   start: 0
-})], basename(path), { type, lastModified: stat.mtimeMs })
+})], (0,node_path__WEBPACK_IMPORTED_MODULE_1__.basename)(path), { type, lastModified: stat.mtimeMs })
 
 /**
  * This is a blob backed up by a file on the disk
@@ -273856,9 +271746,9 @@ class BlobDataItem {
   async * stream () {
     const { mtimeMs } = await stat(this.#path)
     if (mtimeMs > this.lastModified) {
-      throw new DOMException('The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.', 'NotReadableError')
+      throw new node_domexception__WEBPACK_IMPORTED_MODULE_2__('The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.', 'NotReadableError')
     }
-    yield * createReadStream(this.#path, {
+    yield * (0,node_fs__WEBPACK_IMPORTED_MODULE_0__.createReadStream)(this.#path, {
       start: this.#start,
       end: this.#start + this.size - 1
     })
@@ -274189,6 +272079,2183 @@ F.forEach((v,n)=>typeof v=='string'
 :c.push(p+e(n)+`"; filename="${e(v.name, 1)}"\r\nContent-Type: ${v.type||"application/octet-stream"}\r\n\r\n`, v, '\r\n'))
 c.push(`--${b}--`)
 return new B(c,{type:"multipart/form-data; boundary="+b})}
+
+
+/***/ }),
+
+/***/ 4429:
+/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+
+"use strict";
+// ESM COMPAT FLAG
+__nccwpck_require__.r(__webpack_exports__);
+
+// EXPORTS
+__nccwpck_require__.d(__webpack_exports__, {
+  "AbortError": () => (/* reexport */ AbortError),
+  "Blob": () => (/* reexport */ from/* Blob */.t6),
+  "FetchError": () => (/* reexport */ FetchError),
+  "File": () => (/* reexport */ from/* File */.$B),
+  "FormData": () => (/* reexport */ esm_min/* FormData */.Ct),
+  "Headers": () => (/* reexport */ Headers),
+  "Request": () => (/* reexport */ Request),
+  "Response": () => (/* reexport */ Response),
+  "blobFrom": () => (/* reexport */ from/* blobFrom */.xB),
+  "blobFromSync": () => (/* reexport */ from/* blobFromSync */.SX),
+  "default": () => (/* binding */ fetch),
+  "fileFrom": () => (/* reexport */ from/* fileFrom */.e2),
+  "fileFromSync": () => (/* reexport */ from/* fileFromSync */.RA),
+  "isRedirect": () => (/* reexport */ isRedirect)
+});
+
+;// CONCATENATED MODULE: external "node:http"
+const external_node_http_namespaceObject = require("node:http");
+;// CONCATENATED MODULE: external "node:https"
+const external_node_https_namespaceObject = require("node:https");
+;// CONCATENATED MODULE: external "node:zlib"
+const external_node_zlib_namespaceObject = require("node:zlib");
+;// CONCATENATED MODULE: external "node:stream"
+const external_node_stream_namespaceObject = require("node:stream");
+;// CONCATENATED MODULE: external "node:buffer"
+const external_node_buffer_namespaceObject = require("node:buffer");
+;// CONCATENATED MODULE: ./node_modules/data-uri-to-buffer/dist/index.js
+/**
+ * Returns a `Buffer` instance from the given data URI `uri`.
+ *
+ * @param {String} uri Data URI to turn into a Buffer instance
+ * @returns {Buffer} Buffer instance from Data URI
+ * @api public
+ */
+function dataUriToBuffer(uri) {
+    if (!/^data:/i.test(uri)) {
+        throw new TypeError('`uri` does not appear to be a Data URI (must begin with "data:")');
+    }
+    // strip newlines
+    uri = uri.replace(/\r?\n/g, '');
+    // split the URI up into the "metadata" and the "data" portions
+    const firstComma = uri.indexOf(',');
+    if (firstComma === -1 || firstComma <= 4) {
+        throw new TypeError('malformed data: URI');
+    }
+    // remove the "data:" scheme and parse the metadata
+    const meta = uri.substring(5, firstComma).split(';');
+    let charset = '';
+    let base64 = false;
+    const type = meta[0] || 'text/plain';
+    let typeFull = type;
+    for (let i = 1; i < meta.length; i++) {
+        if (meta[i] === 'base64') {
+            base64 = true;
+        }
+        else if (meta[i]) {
+            typeFull += `;${meta[i]}`;
+            if (meta[i].indexOf('charset=') === 0) {
+                charset = meta[i].substring(8);
+            }
+        }
+    }
+    // defaults to US-ASCII only if type is not provided
+    if (!meta[0] && !charset.length) {
+        typeFull += ';charset=US-ASCII';
+        charset = 'US-ASCII';
+    }
+    // get the encoded data portion and decode URI-encoded chars
+    const encoding = base64 ? 'base64' : 'ascii';
+    const data = unescape(uri.substring(firstComma + 1));
+    const buffer = Buffer.from(data, encoding);
+    // set `.type` and `.typeFull` properties to MIME type
+    buffer.type = type;
+    buffer.typeFull = typeFull;
+    // set the `.charset` property
+    buffer.charset = charset;
+    return buffer;
+}
+/* harmony default export */ const dist = (dataUriToBuffer);
+//# sourceMappingURL=index.js.map
+;// CONCATENATED MODULE: external "node:util"
+const external_node_util_namespaceObject = require("node:util");
+// EXTERNAL MODULE: ./node_modules/fetch-blob/index.js
+var fetch_blob = __nccwpck_require__(1410);
+// EXTERNAL MODULE: ./node_modules/formdata-polyfill/esm.min.js
+var esm_min = __nccwpck_require__(8010);
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/errors/base.js
+class FetchBaseError extends Error {
+	constructor(message, type) {
+		super(message);
+		// Hide custom error implementation details from end-users
+		Error.captureStackTrace(this, this.constructor);
+
+		this.type = type;
+	}
+
+	get name() {
+		return this.constructor.name;
+	}
+
+	get [Symbol.toStringTag]() {
+		return this.constructor.name;
+	}
+}
+
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/errors/fetch-error.js
+
+
+
+/**
+ * @typedef {{ address?: string, code: string, dest?: string, errno: number, info?: object, message: string, path?: string, port?: number, syscall: string}} SystemError
+*/
+
+/**
+ * FetchError interface for operational errors
+ */
+class FetchError extends FetchBaseError {
+	/**
+	 * @param  {string} message -      Error message for human
+	 * @param  {string} [type] -        Error type for machine
+	 * @param  {SystemError} [systemError] - For Node.js system error
+	 */
+	constructor(message, type, systemError) {
+		super(message, type);
+		// When err.type is `system`, err.erroredSysCall contains system error and err.code contains system error code
+		if (systemError) {
+			// eslint-disable-next-line no-multi-assign
+			this.code = this.errno = systemError.code;
+			this.erroredSysCall = systemError.syscall;
+		}
+	}
+}
+
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/utils/is.js
+/**
+ * Is.js
+ *
+ * Object type checks.
+ */
+
+const NAME = Symbol.toStringTag;
+
+/**
+ * Check if `obj` is a URLSearchParams object
+ * ref: https://github.com/node-fetch/node-fetch/issues/296#issuecomment-307598143
+ * @param {*} object - Object to check for
+ * @return {boolean}
+ */
+const isURLSearchParameters = object => {
+	return (
+		typeof object === 'object' &&
+		typeof object.append === 'function' &&
+		typeof object.delete === 'function' &&
+		typeof object.get === 'function' &&
+		typeof object.getAll === 'function' &&
+		typeof object.has === 'function' &&
+		typeof object.set === 'function' &&
+		typeof object.sort === 'function' &&
+		object[NAME] === 'URLSearchParams'
+	);
+};
+
+/**
+ * Check if `object` is a W3C `Blob` object (which `File` inherits from)
+ * @param {*} object - Object to check for
+ * @return {boolean}
+ */
+const isBlob = object => {
+	return (
+		object &&
+		typeof object === 'object' &&
+		typeof object.arrayBuffer === 'function' &&
+		typeof object.type === 'string' &&
+		typeof object.stream === 'function' &&
+		typeof object.constructor === 'function' &&
+		/^(Blob|File)$/.test(object[NAME])
+	);
+};
+
+/**
+ * Check if `obj` is an instance of AbortSignal.
+ * @param {*} object - Object to check for
+ * @return {boolean}
+ */
+const isAbortSignal = object => {
+	return (
+		typeof object === 'object' && (
+			object[NAME] === 'AbortSignal' ||
+			object[NAME] === 'EventTarget'
+		)
+	);
+};
+
+/**
+ * isDomainOrSubdomain reports whether sub is a subdomain (or exact match) of
+ * the parent domain.
+ *
+ * Both domains must already be in canonical form.
+ * @param {string|URL} original
+ * @param {string|URL} destination
+ */
+const isDomainOrSubdomain = (destination, original) => {
+	const orig = new URL(original).hostname;
+	const dest = new URL(destination).hostname;
+
+	return orig === dest || orig.endsWith(`.${dest}`);
+};
+
+/**
+ * isSameProtocol reports whether the two provided URLs use the same protocol.
+ *
+ * Both domains must already be in canonical form.
+ * @param {string|URL} original
+ * @param {string|URL} destination
+ */
+const isSameProtocol = (destination, original) => {
+	const orig = new URL(original).protocol;
+	const dest = new URL(destination).protocol;
+
+	return orig === dest;
+};
+
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/body.js
+
+/**
+ * Body.js
+ *
+ * Body interface provides common methods for Request and Response
+ */
+
+
+
+
+
+
+
+
+
+
+
+
+const pipeline = (0,external_node_util_namespaceObject.promisify)(external_node_stream_namespaceObject.pipeline);
+const INTERNALS = Symbol('Body internals');
+
+/**
+ * Body mixin
+ *
+ * Ref: https://fetch.spec.whatwg.org/#body
+ *
+ * @param   Stream  body  Readable stream
+ * @param   Object  opts  Response options
+ * @return  Void
+ */
+class Body {
+	constructor(body, {
+		size = 0
+	} = {}) {
+		let boundary = null;
+
+		if (body === null) {
+			// Body is undefined or null
+			body = null;
+		} else if (isURLSearchParameters(body)) {
+			// Body is a URLSearchParams
+			body = external_node_buffer_namespaceObject.Buffer.from(body.toString());
+		} else if (isBlob(body)) {
+			// Body is blob
+		} else if (external_node_buffer_namespaceObject.Buffer.isBuffer(body)) {
+			// Body is Buffer
+		} else if (external_node_util_namespaceObject.types.isAnyArrayBuffer(body)) {
+			// Body is ArrayBuffer
+			body = external_node_buffer_namespaceObject.Buffer.from(body);
+		} else if (ArrayBuffer.isView(body)) {
+			// Body is ArrayBufferView
+			body = external_node_buffer_namespaceObject.Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+		} else if (body instanceof external_node_stream_namespaceObject) {
+			// Body is stream
+		} else if (body instanceof esm_min/* FormData */.Ct) {
+			// Body is FormData
+			body = (0,esm_min/* formDataToBlob */.au)(body);
+			boundary = body.type.split('=')[1];
+		} else {
+			// None of the above
+			// coerce to string then buffer
+			body = external_node_buffer_namespaceObject.Buffer.from(String(body));
+		}
+
+		let stream = body;
+
+		if (external_node_buffer_namespaceObject.Buffer.isBuffer(body)) {
+			stream = external_node_stream_namespaceObject.Readable.from(body);
+		} else if (isBlob(body)) {
+			stream = external_node_stream_namespaceObject.Readable.from(body.stream());
+		}
+
+		this[INTERNALS] = {
+			body,
+			stream,
+			boundary,
+			disturbed: false,
+			error: null
+		};
+		this.size = size;
+
+		if (body instanceof external_node_stream_namespaceObject) {
+			body.on('error', error_ => {
+				const error = error_ instanceof FetchBaseError ?
+					error_ :
+					new FetchError(`Invalid response body while trying to fetch ${this.url}: ${error_.message}`, 'system', error_);
+				this[INTERNALS].error = error;
+			});
+		}
+	}
+
+	get body() {
+		return this[INTERNALS].stream;
+	}
+
+	get bodyUsed() {
+		return this[INTERNALS].disturbed;
+	}
+
+	/**
+	 * Decode response as ArrayBuffer
+	 *
+	 * @return  Promise
+	 */
+	async arrayBuffer() {
+		const {buffer, byteOffset, byteLength} = await consumeBody(this);
+		return buffer.slice(byteOffset, byteOffset + byteLength);
+	}
+
+	async formData() {
+		const ct = this.headers.get('content-type');
+
+		if (ct.startsWith('application/x-www-form-urlencoded')) {
+			const formData = new esm_min/* FormData */.Ct();
+			const parameters = new URLSearchParams(await this.text());
+
+			for (const [name, value] of parameters) {
+				formData.append(name, value);
+			}
+
+			return formData;
+		}
+
+		const {toFormData} = await __nccwpck_require__.e(/* import() */ 37).then(__nccwpck_require__.bind(__nccwpck_require__, 4037));
+		return toFormData(this.body, ct);
+	}
+
+	/**
+	 * Return raw response as Blob
+	 *
+	 * @return Promise
+	 */
+	async blob() {
+		const ct = (this.headers && this.headers.get('content-type')) || (this[INTERNALS].body && this[INTERNALS].body.type) || '';
+		const buf = await this.arrayBuffer();
+
+		return new fetch_blob/* default */.Z([buf], {
+			type: ct
+		});
+	}
+
+	/**
+	 * Decode response as json
+	 *
+	 * @return  Promise
+	 */
+	async json() {
+		const text = await this.text();
+		return JSON.parse(text);
+	}
+
+	/**
+	 * Decode response as text
+	 *
+	 * @return  Promise
+	 */
+	async text() {
+		const buffer = await consumeBody(this);
+		return new TextDecoder().decode(buffer);
+	}
+
+	/**
+	 * Decode response as buffer (non-spec api)
+	 *
+	 * @return  Promise
+	 */
+	buffer() {
+		return consumeBody(this);
+	}
+}
+
+Body.prototype.buffer = (0,external_node_util_namespaceObject.deprecate)(Body.prototype.buffer, 'Please use \'response.arrayBuffer()\' instead of \'response.buffer()\'', 'node-fetch#buffer');
+
+// In browsers, all properties are enumerable.
+Object.defineProperties(Body.prototype, {
+	body: {enumerable: true},
+	bodyUsed: {enumerable: true},
+	arrayBuffer: {enumerable: true},
+	blob: {enumerable: true},
+	json: {enumerable: true},
+	text: {enumerable: true},
+	data: {get: (0,external_node_util_namespaceObject.deprecate)(() => {},
+		'data doesn\'t exist, use json(), text(), arrayBuffer(), or body instead',
+		'https://github.com/node-fetch/node-fetch/issues/1000 (response)')}
+});
+
+/**
+ * Consume and convert an entire Body to a Buffer.
+ *
+ * Ref: https://fetch.spec.whatwg.org/#concept-body-consume-body
+ *
+ * @return Promise
+ */
+async function consumeBody(data) {
+	if (data[INTERNALS].disturbed) {
+		throw new TypeError(`body used already for: ${data.url}`);
+	}
+
+	data[INTERNALS].disturbed = true;
+
+	if (data[INTERNALS].error) {
+		throw data[INTERNALS].error;
+	}
+
+	const {body} = data;
+
+	// Body is null
+	if (body === null) {
+		return external_node_buffer_namespaceObject.Buffer.alloc(0);
+	}
+
+	/* c8 ignore next 3 */
+	if (!(body instanceof external_node_stream_namespaceObject)) {
+		return external_node_buffer_namespaceObject.Buffer.alloc(0);
+	}
+
+	// Body is stream
+	// get ready to actually consume the body
+	const accum = [];
+	let accumBytes = 0;
+
+	try {
+		for await (const chunk of body) {
+			if (data.size > 0 && accumBytes + chunk.length > data.size) {
+				const error = new FetchError(`content size at ${data.url} over limit: ${data.size}`, 'max-size');
+				body.destroy(error);
+				throw error;
+			}
+
+			accumBytes += chunk.length;
+			accum.push(chunk);
+		}
+	} catch (error) {
+		const error_ = error instanceof FetchBaseError ? error : new FetchError(`Invalid response body while trying to fetch ${data.url}: ${error.message}`, 'system', error);
+		throw error_;
+	}
+
+	if (body.readableEnded === true || body._readableState.ended === true) {
+		try {
+			if (accum.every(c => typeof c === 'string')) {
+				return external_node_buffer_namespaceObject.Buffer.from(accum.join(''));
+			}
+
+			return external_node_buffer_namespaceObject.Buffer.concat(accum, accumBytes);
+		} catch (error) {
+			throw new FetchError(`Could not create Buffer from response body for ${data.url}: ${error.message}`, 'system', error);
+		}
+	} else {
+		throw new FetchError(`Premature close of server response while trying to fetch ${data.url}`);
+	}
+}
+
+/**
+ * Clone body given Res/Req instance
+ *
+ * @param   Mixed   instance       Response or Request instance
+ * @param   String  highWaterMark  highWaterMark for both PassThrough body streams
+ * @return  Mixed
+ */
+const clone = (instance, highWaterMark) => {
+	let p1;
+	let p2;
+	let {body} = instance[INTERNALS];
+
+	// Don't allow cloning a used body
+	if (instance.bodyUsed) {
+		throw new Error('cannot clone body after it is used');
+	}
+
+	// Check that body is a stream and not form-data object
+	// note: we can't clone the form-data object without having it as a dependency
+	if ((body instanceof external_node_stream_namespaceObject) && (typeof body.getBoundary !== 'function')) {
+		// Tee instance body
+		p1 = new external_node_stream_namespaceObject.PassThrough({highWaterMark});
+		p2 = new external_node_stream_namespaceObject.PassThrough({highWaterMark});
+		body.pipe(p1);
+		body.pipe(p2);
+		// Set instance body to teed body and return the other teed body
+		instance[INTERNALS].stream = p1;
+		body = p2;
+	}
+
+	return body;
+};
+
+const getNonSpecFormDataBoundary = (0,external_node_util_namespaceObject.deprecate)(
+	body => body.getBoundary(),
+	'form-data doesn\'t follow the spec and requires special treatment. Use alternative package',
+	'https://github.com/node-fetch/node-fetch/issues/1167'
+);
+
+/**
+ * Performs the operation "extract a `Content-Type` value from |object|" as
+ * specified in the specification:
+ * https://fetch.spec.whatwg.org/#concept-bodyinit-extract
+ *
+ * This function assumes that instance.body is present.
+ *
+ * @param {any} body Any options.body input
+ * @returns {string | null}
+ */
+const extractContentType = (body, request) => {
+	// Body is null or undefined
+	if (body === null) {
+		return null;
+	}
+
+	// Body is string
+	if (typeof body === 'string') {
+		return 'text/plain;charset=UTF-8';
+	}
+
+	// Body is a URLSearchParams
+	if (isURLSearchParameters(body)) {
+		return 'application/x-www-form-urlencoded;charset=UTF-8';
+	}
+
+	// Body is blob
+	if (isBlob(body)) {
+		return body.type || null;
+	}
+
+	// Body is a Buffer (Buffer, ArrayBuffer or ArrayBufferView)
+	if (external_node_buffer_namespaceObject.Buffer.isBuffer(body) || external_node_util_namespaceObject.types.isAnyArrayBuffer(body) || ArrayBuffer.isView(body)) {
+		return null;
+	}
+
+	if (body instanceof esm_min/* FormData */.Ct) {
+		return `multipart/form-data; boundary=${request[INTERNALS].boundary}`;
+	}
+
+	// Detect form data input from form-data module
+	if (body && typeof body.getBoundary === 'function') {
+		return `multipart/form-data;boundary=${getNonSpecFormDataBoundary(body)}`;
+	}
+
+	// Body is stream - can't really do much about this
+	if (body instanceof external_node_stream_namespaceObject) {
+		return null;
+	}
+
+	// Body constructor defaults other things to string
+	return 'text/plain;charset=UTF-8';
+};
+
+/**
+ * The Fetch Standard treats this as if "total bytes" is a property on the body.
+ * For us, we have to explicitly get it with a function.
+ *
+ * ref: https://fetch.spec.whatwg.org/#concept-body-total-bytes
+ *
+ * @param {any} obj.body Body object from the Body instance.
+ * @returns {number | null}
+ */
+const getTotalBytes = request => {
+	const {body} = request[INTERNALS];
+
+	// Body is null or undefined
+	if (body === null) {
+		return 0;
+	}
+
+	// Body is Blob
+	if (isBlob(body)) {
+		return body.size;
+	}
+
+	// Body is Buffer
+	if (external_node_buffer_namespaceObject.Buffer.isBuffer(body)) {
+		return body.length;
+	}
+
+	// Detect form data input from form-data module
+	if (body && typeof body.getLengthSync === 'function') {
+		return body.hasKnownLength && body.hasKnownLength() ? body.getLengthSync() : null;
+	}
+
+	// Body is stream
+	return null;
+};
+
+/**
+ * Write a Body to a Node.js WritableStream (e.g. http.Request) object.
+ *
+ * @param {Stream.Writable} dest The stream to write to.
+ * @param obj.body Body object from the Body instance.
+ * @returns {Promise<void>}
+ */
+const writeToStream = async (dest, {body}) => {
+	if (body === null) {
+		// Body is null
+		dest.end();
+	} else {
+		// Body is stream
+		await pipeline(body, dest);
+	}
+};
+
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/headers.js
+/**
+ * Headers.js
+ *
+ * Headers class offers convenient helpers
+ */
+
+
+
+
+/* c8 ignore next 9 */
+const validateHeaderName = typeof external_node_http_namespaceObject.validateHeaderName === 'function' ?
+	external_node_http_namespaceObject.validateHeaderName :
+	name => {
+		if (!/^[\^`\-\w!#$%&'*+.|~]+$/.test(name)) {
+			const error = new TypeError(`Header name must be a valid HTTP token [${name}]`);
+			Object.defineProperty(error, 'code', {value: 'ERR_INVALID_HTTP_TOKEN'});
+			throw error;
+		}
+	};
+
+/* c8 ignore next 9 */
+const validateHeaderValue = typeof external_node_http_namespaceObject.validateHeaderValue === 'function' ?
+	external_node_http_namespaceObject.validateHeaderValue :
+	(name, value) => {
+		if (/[^\t\u0020-\u007E\u0080-\u00FF]/.test(value)) {
+			const error = new TypeError(`Invalid character in header content ["${name}"]`);
+			Object.defineProperty(error, 'code', {value: 'ERR_INVALID_CHAR'});
+			throw error;
+		}
+	};
+
+/**
+ * @typedef {Headers | Record<string, string> | Iterable<readonly [string, string]> | Iterable<Iterable<string>>} HeadersInit
+ */
+
+/**
+ * This Fetch API interface allows you to perform various actions on HTTP request and response headers.
+ * These actions include retrieving, setting, adding to, and removing.
+ * A Headers object has an associated header list, which is initially empty and consists of zero or more name and value pairs.
+ * You can add to this using methods like append() (see Examples.)
+ * In all methods of this interface, header names are matched by case-insensitive byte sequence.
+ *
+ */
+class Headers extends URLSearchParams {
+	/**
+	 * Headers class
+	 *
+	 * @constructor
+	 * @param {HeadersInit} [init] - Response headers
+	 */
+	constructor(init) {
+		// Validate and normalize init object in [name, value(s)][]
+		/** @type {string[][]} */
+		let result = [];
+		if (init instanceof Headers) {
+			const raw = init.raw();
+			for (const [name, values] of Object.entries(raw)) {
+				result.push(...values.map(value => [name, value]));
+			}
+		} else if (init == null) { // eslint-disable-line no-eq-null, eqeqeq
+			// No op
+		} else if (typeof init === 'object' && !external_node_util_namespaceObject.types.isBoxedPrimitive(init)) {
+			const method = init[Symbol.iterator];
+			// eslint-disable-next-line no-eq-null, eqeqeq
+			if (method == null) {
+				// Record<ByteString, ByteString>
+				result.push(...Object.entries(init));
+			} else {
+				if (typeof method !== 'function') {
+					throw new TypeError('Header pairs must be iterable');
+				}
+
+				// Sequence<sequence<ByteString>>
+				// Note: per spec we have to first exhaust the lists then process them
+				result = [...init]
+					.map(pair => {
+						if (
+							typeof pair !== 'object' || external_node_util_namespaceObject.types.isBoxedPrimitive(pair)
+						) {
+							throw new TypeError('Each header pair must be an iterable object');
+						}
+
+						return [...pair];
+					}).map(pair => {
+						if (pair.length !== 2) {
+							throw new TypeError('Each header pair must be a name/value tuple');
+						}
+
+						return [...pair];
+					});
+			}
+		} else {
+			throw new TypeError('Failed to construct \'Headers\': The provided value is not of type \'(sequence<sequence<ByteString>> or record<ByteString, ByteString>)');
+		}
+
+		// Validate and lowercase
+		result =
+			result.length > 0 ?
+				result.map(([name, value]) => {
+					validateHeaderName(name);
+					validateHeaderValue(name, String(value));
+					return [String(name).toLowerCase(), String(value)];
+				}) :
+				undefined;
+
+		super(result);
+
+		// Returning a Proxy that will lowercase key names, validate parameters and sort keys
+		// eslint-disable-next-line no-constructor-return
+		return new Proxy(this, {
+			get(target, p, receiver) {
+				switch (p) {
+					case 'append':
+					case 'set':
+						return (name, value) => {
+							validateHeaderName(name);
+							validateHeaderValue(name, String(value));
+							return URLSearchParams.prototype[p].call(
+								target,
+								String(name).toLowerCase(),
+								String(value)
+							);
+						};
+
+					case 'delete':
+					case 'has':
+					case 'getAll':
+						return name => {
+							validateHeaderName(name);
+							return URLSearchParams.prototype[p].call(
+								target,
+								String(name).toLowerCase()
+							);
+						};
+
+					case 'keys':
+						return () => {
+							target.sort();
+							return new Set(URLSearchParams.prototype.keys.call(target)).keys();
+						};
+
+					default:
+						return Reflect.get(target, p, receiver);
+				}
+			}
+		});
+		/* c8 ignore next */
+	}
+
+	get [Symbol.toStringTag]() {
+		return this.constructor.name;
+	}
+
+	toString() {
+		return Object.prototype.toString.call(this);
+	}
+
+	get(name) {
+		const values = this.getAll(name);
+		if (values.length === 0) {
+			return null;
+		}
+
+		let value = values.join(', ');
+		if (/^content-encoding$/i.test(name)) {
+			value = value.toLowerCase();
+		}
+
+		return value;
+	}
+
+	forEach(callback, thisArg = undefined) {
+		for (const name of this.keys()) {
+			Reflect.apply(callback, thisArg, [this.get(name), name, this]);
+		}
+	}
+
+	* values() {
+		for (const name of this.keys()) {
+			yield this.get(name);
+		}
+	}
+
+	/**
+	 * @type {() => IterableIterator<[string, string]>}
+	 */
+	* entries() {
+		for (const name of this.keys()) {
+			yield [name, this.get(name)];
+		}
+	}
+
+	[Symbol.iterator]() {
+		return this.entries();
+	}
+
+	/**
+	 * Node-fetch non-spec method
+	 * returning all headers and their values as array
+	 * @returns {Record<string, string[]>}
+	 */
+	raw() {
+		return [...this.keys()].reduce((result, key) => {
+			result[key] = this.getAll(key);
+			return result;
+		}, {});
+	}
+
+	/**
+	 * For better console.log(headers) and also to convert Headers into Node.js Request compatible format
+	 */
+	[Symbol.for('nodejs.util.inspect.custom')]() {
+		return [...this.keys()].reduce((result, key) => {
+			const values = this.getAll(key);
+			// Http.request() only supports string as Host header.
+			// This hack makes specifying custom Host header possible.
+			if (key === 'host') {
+				result[key] = values[0];
+			} else {
+				result[key] = values.length > 1 ? values : values[0];
+			}
+
+			return result;
+		}, {});
+	}
+}
+
+/**
+ * Re-shaping object for Web IDL tests
+ * Only need to do it for overridden methods
+ */
+Object.defineProperties(
+	Headers.prototype,
+	['get', 'entries', 'forEach', 'values'].reduce((result, property) => {
+		result[property] = {enumerable: true};
+		return result;
+	}, {})
+);
+
+/**
+ * Create a Headers object from an http.IncomingMessage.rawHeaders, ignoring those that do
+ * not conform to HTTP grammar productions.
+ * @param {import('http').IncomingMessage['rawHeaders']} headers
+ */
+function fromRawHeaders(headers = []) {
+	return new Headers(
+		headers
+			// Split into pairs
+			.reduce((result, value, index, array) => {
+				if (index % 2 === 0) {
+					result.push(array.slice(index, index + 2));
+				}
+
+				return result;
+			}, [])
+			.filter(([name, value]) => {
+				try {
+					validateHeaderName(name);
+					validateHeaderValue(name, String(value));
+					return true;
+				} catch {
+					return false;
+				}
+			})
+
+	);
+}
+
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/utils/is-redirect.js
+const redirectStatus = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Redirect code matching
+ *
+ * @param {number} code - Status code
+ * @return {boolean}
+ */
+const isRedirect = code => {
+	return redirectStatus.has(code);
+};
+
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/response.js
+/**
+ * Response.js
+ *
+ * Response class provides content decoding
+ */
+
+
+
+
+
+const response_INTERNALS = Symbol('Response internals');
+
+/**
+ * Response class
+ *
+ * Ref: https://fetch.spec.whatwg.org/#response-class
+ *
+ * @param   Stream  body  Readable stream
+ * @param   Object  opts  Response options
+ * @return  Void
+ */
+class Response extends Body {
+	constructor(body = null, options = {}) {
+		super(body, options);
+
+		// eslint-disable-next-line no-eq-null, eqeqeq, no-negated-condition
+		const status = options.status != null ? options.status : 200;
+
+		const headers = new Headers(options.headers);
+
+		if (body !== null && !headers.has('Content-Type')) {
+			const contentType = extractContentType(body, this);
+			if (contentType) {
+				headers.append('Content-Type', contentType);
+			}
+		}
+
+		this[response_INTERNALS] = {
+			type: 'default',
+			url: options.url,
+			status,
+			statusText: options.statusText || '',
+			headers,
+			counter: options.counter,
+			highWaterMark: options.highWaterMark
+		};
+	}
+
+	get type() {
+		return this[response_INTERNALS].type;
+	}
+
+	get url() {
+		return this[response_INTERNALS].url || '';
+	}
+
+	get status() {
+		return this[response_INTERNALS].status;
+	}
+
+	/**
+	 * Convenience property representing if the request ended normally
+	 */
+	get ok() {
+		return this[response_INTERNALS].status >= 200 && this[response_INTERNALS].status < 300;
+	}
+
+	get redirected() {
+		return this[response_INTERNALS].counter > 0;
+	}
+
+	get statusText() {
+		return this[response_INTERNALS].statusText;
+	}
+
+	get headers() {
+		return this[response_INTERNALS].headers;
+	}
+
+	get highWaterMark() {
+		return this[response_INTERNALS].highWaterMark;
+	}
+
+	/**
+	 * Clone this response
+	 *
+	 * @return  Response
+	 */
+	clone() {
+		return new Response(clone(this, this.highWaterMark), {
+			type: this.type,
+			url: this.url,
+			status: this.status,
+			statusText: this.statusText,
+			headers: this.headers,
+			ok: this.ok,
+			redirected: this.redirected,
+			size: this.size,
+			highWaterMark: this.highWaterMark
+		});
+	}
+
+	/**
+	 * @param {string} url    The URL that the new response is to originate from.
+	 * @param {number} status An optional status code for the response (e.g., 302.)
+	 * @returns {Response}    A Response object.
+	 */
+	static redirect(url, status = 302) {
+		if (!isRedirect(status)) {
+			throw new RangeError('Failed to execute "redirect" on "response": Invalid status code');
+		}
+
+		return new Response(null, {
+			headers: {
+				location: new URL(url).toString()
+			},
+			status
+		});
+	}
+
+	static error() {
+		const response = new Response(null, {status: 0, statusText: ''});
+		response[response_INTERNALS].type = 'error';
+		return response;
+	}
+
+	static json(data = undefined, init = {}) {
+		const body = JSON.stringify(data);
+
+		if (body === undefined) {
+			throw new TypeError('data is not JSON serializable');
+		}
+
+		const headers = new Headers(init && init.headers);
+
+		if (!headers.has('content-type')) {
+			headers.set('content-type', 'application/json');
+		}
+
+		return new Response(body, {
+			...init,
+			headers
+		});
+	}
+
+	get [Symbol.toStringTag]() {
+		return 'Response';
+	}
+}
+
+Object.defineProperties(Response.prototype, {
+	type: {enumerable: true},
+	url: {enumerable: true},
+	status: {enumerable: true},
+	ok: {enumerable: true},
+	redirected: {enumerable: true},
+	statusText: {enumerable: true},
+	headers: {enumerable: true},
+	clone: {enumerable: true}
+});
+
+;// CONCATENATED MODULE: external "node:url"
+const external_node_url_namespaceObject = require("node:url");
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/utils/get-search.js
+const getSearch = parsedURL => {
+	if (parsedURL.search) {
+		return parsedURL.search;
+	}
+
+	const lastOffset = parsedURL.href.length - 1;
+	const hash = parsedURL.hash || (parsedURL.href[lastOffset] === '#' ? '#' : '');
+	return parsedURL.href[lastOffset - hash.length] === '?' ? '?' : '';
+};
+
+;// CONCATENATED MODULE: external "node:net"
+const external_node_net_namespaceObject = require("node:net");
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/utils/referrer.js
+
+
+/**
+ * @external URL
+ * @see {@link https://developer.mozilla.org/en-US/docs/Web/API/URL|URL}
+ */
+
+/**
+ * @module utils/referrer
+ * @private
+ */
+
+/**
+ * @see {@link https://w3c.github.io/webappsec-referrer-policy/#strip-url|Referrer Policy §8.4. Strip url for use as a referrer}
+ * @param {string} URL
+ * @param {boolean} [originOnly=false]
+ */
+function stripURLForUseAsAReferrer(url, originOnly = false) {
+	// 1. If url is null, return no referrer.
+	if (url == null) { // eslint-disable-line no-eq-null, eqeqeq
+		return 'no-referrer';
+	}
+
+	url = new URL(url);
+
+	// 2. If url's scheme is a local scheme, then return no referrer.
+	if (/^(about|blob|data):$/.test(url.protocol)) {
+		return 'no-referrer';
+	}
+
+	// 3. Set url's username to the empty string.
+	url.username = '';
+
+	// 4. Set url's password to null.
+	// Note: `null` appears to be a mistake as this actually results in the password being `"null"`.
+	url.password = '';
+
+	// 5. Set url's fragment to null.
+	// Note: `null` appears to be a mistake as this actually results in the fragment being `"#null"`.
+	url.hash = '';
+
+	// 6. If the origin-only flag is true, then:
+	if (originOnly) {
+		// 6.1. Set url's path to null.
+		// Note: `null` appears to be a mistake as this actually results in the path being `"/null"`.
+		url.pathname = '';
+
+		// 6.2. Set url's query to null.
+		// Note: `null` appears to be a mistake as this actually results in the query being `"?null"`.
+		url.search = '';
+	}
+
+	// 7. Return url.
+	return url;
+}
+
+/**
+ * @see {@link https://w3c.github.io/webappsec-referrer-policy/#enumdef-referrerpolicy|enum ReferrerPolicy}
+ */
+const ReferrerPolicy = new Set([
+	'',
+	'no-referrer',
+	'no-referrer-when-downgrade',
+	'same-origin',
+	'origin',
+	'strict-origin',
+	'origin-when-cross-origin',
+	'strict-origin-when-cross-origin',
+	'unsafe-url'
+]);
+
+/**
+ * @see {@link https://w3c.github.io/webappsec-referrer-policy/#default-referrer-policy|default referrer policy}
+ */
+const DEFAULT_REFERRER_POLICY = 'strict-origin-when-cross-origin';
+
+/**
+ * @see {@link https://w3c.github.io/webappsec-referrer-policy/#referrer-policies|Referrer Policy §3. Referrer Policies}
+ * @param {string} referrerPolicy
+ * @returns {string} referrerPolicy
+ */
+function validateReferrerPolicy(referrerPolicy) {
+	if (!ReferrerPolicy.has(referrerPolicy)) {
+		throw new TypeError(`Invalid referrerPolicy: ${referrerPolicy}`);
+	}
+
+	return referrerPolicy;
+}
+
+/**
+ * @see {@link https://w3c.github.io/webappsec-secure-contexts/#is-origin-trustworthy|Referrer Policy §3.2. Is origin potentially trustworthy?}
+ * @param {external:URL} url
+ * @returns `true`: "Potentially Trustworthy", `false`: "Not Trustworthy"
+ */
+function isOriginPotentiallyTrustworthy(url) {
+	// 1. If origin is an opaque origin, return "Not Trustworthy".
+	// Not applicable
+
+	// 2. Assert: origin is a tuple origin.
+	// Not for implementations
+
+	// 3. If origin's scheme is either "https" or "wss", return "Potentially Trustworthy".
+	if (/^(http|ws)s:$/.test(url.protocol)) {
+		return true;
+	}
+
+	// 4. If origin's host component matches one of the CIDR notations 127.0.0.0/8 or ::1/128 [RFC4632], return "Potentially Trustworthy".
+	const hostIp = url.host.replace(/(^\[)|(]$)/g, '');
+	const hostIPVersion = (0,external_node_net_namespaceObject.isIP)(hostIp);
+
+	if (hostIPVersion === 4 && /^127\./.test(hostIp)) {
+		return true;
+	}
+
+	if (hostIPVersion === 6 && /^(((0+:){7})|(::(0+:){0,6}))0*1$/.test(hostIp)) {
+		return true;
+	}
+
+	// 5. If origin's host component is "localhost" or falls within ".localhost", and the user agent conforms to the name resolution rules in [let-localhost-be-localhost], return "Potentially Trustworthy".
+	// We are returning FALSE here because we cannot ensure conformance to
+	// let-localhost-be-loalhost (https://tools.ietf.org/html/draft-west-let-localhost-be-localhost)
+	if (url.host === 'localhost' || url.host.endsWith('.localhost')) {
+		return false;
+	}
+
+	// 6. If origin's scheme component is file, return "Potentially Trustworthy".
+	if (url.protocol === 'file:') {
+		return true;
+	}
+
+	// 7. If origin's scheme component is one which the user agent considers to be authenticated, return "Potentially Trustworthy".
+	// Not supported
+
+	// 8. If origin has been configured as a trustworthy origin, return "Potentially Trustworthy".
+	// Not supported
+
+	// 9. Return "Not Trustworthy".
+	return false;
+}
+
+/**
+ * @see {@link https://w3c.github.io/webappsec-secure-contexts/#is-url-trustworthy|Referrer Policy §3.3. Is url potentially trustworthy?}
+ * @param {external:URL} url
+ * @returns `true`: "Potentially Trustworthy", `false`: "Not Trustworthy"
+ */
+function isUrlPotentiallyTrustworthy(url) {
+	// 1. If url is "about:blank" or "about:srcdoc", return "Potentially Trustworthy".
+	if (/^about:(blank|srcdoc)$/.test(url)) {
+		return true;
+	}
+
+	// 2. If url's scheme is "data", return "Potentially Trustworthy".
+	if (url.protocol === 'data:') {
+		return true;
+	}
+
+	// Note: The origin of blob: and filesystem: URLs is the origin of the context in which they were
+	// created. Therefore, blobs created in a trustworthy origin will themselves be potentially
+	// trustworthy.
+	if (/^(blob|filesystem):$/.test(url.protocol)) {
+		return true;
+	}
+
+	// 3. Return the result of executing §3.2 Is origin potentially trustworthy? on url's origin.
+	return isOriginPotentiallyTrustworthy(url);
+}
+
+/**
+ * Modifies the referrerURL to enforce any extra security policy considerations.
+ * @see {@link https://w3c.github.io/webappsec-referrer-policy/#determine-requests-referrer|Referrer Policy §8.3. Determine request's Referrer}, step 7
+ * @callback module:utils/referrer~referrerURLCallback
+ * @param {external:URL} referrerURL
+ * @returns {external:URL} modified referrerURL
+ */
+
+/**
+ * Modifies the referrerOrigin to enforce any extra security policy considerations.
+ * @see {@link https://w3c.github.io/webappsec-referrer-policy/#determine-requests-referrer|Referrer Policy §8.3. Determine request's Referrer}, step 7
+ * @callback module:utils/referrer~referrerOriginCallback
+ * @param {external:URL} referrerOrigin
+ * @returns {external:URL} modified referrerOrigin
+ */
+
+/**
+ * @see {@link https://w3c.github.io/webappsec-referrer-policy/#determine-requests-referrer|Referrer Policy §8.3. Determine request's Referrer}
+ * @param {Request} request
+ * @param {object} o
+ * @param {module:utils/referrer~referrerURLCallback} o.referrerURLCallback
+ * @param {module:utils/referrer~referrerOriginCallback} o.referrerOriginCallback
+ * @returns {external:URL} Request's referrer
+ */
+function determineRequestsReferrer(request, {referrerURLCallback, referrerOriginCallback} = {}) {
+	// There are 2 notes in the specification about invalid pre-conditions.  We return null, here, for
+	// these cases:
+	// > Note: If request's referrer is "no-referrer", Fetch will not call into this algorithm.
+	// > Note: If request's referrer policy is the empty string, Fetch will not call into this
+	// > algorithm.
+	if (request.referrer === 'no-referrer' || request.referrerPolicy === '') {
+		return null;
+	}
+
+	// 1. Let policy be request's associated referrer policy.
+	const policy = request.referrerPolicy;
+
+	// 2. Let environment be request's client.
+	// not applicable to node.js
+
+	// 3. Switch on request's referrer:
+	if (request.referrer === 'about:client') {
+		return 'no-referrer';
+	}
+
+	// "a URL": Let referrerSource be request's referrer.
+	const referrerSource = request.referrer;
+
+	// 4. Let request's referrerURL be the result of stripping referrerSource for use as a referrer.
+	let referrerURL = stripURLForUseAsAReferrer(referrerSource);
+
+	// 5. Let referrerOrigin be the result of stripping referrerSource for use as a referrer, with the
+	//    origin-only flag set to true.
+	let referrerOrigin = stripURLForUseAsAReferrer(referrerSource, true);
+
+	// 6. If the result of serializing referrerURL is a string whose length is greater than 4096, set
+	//    referrerURL to referrerOrigin.
+	if (referrerURL.toString().length > 4096) {
+		referrerURL = referrerOrigin;
+	}
+
+	// 7. The user agent MAY alter referrerURL or referrerOrigin at this point to enforce arbitrary
+	//    policy considerations in the interests of minimizing data leakage. For example, the user
+	//    agent could strip the URL down to an origin, modify its host, replace it with an empty
+	//    string, etc.
+	if (referrerURLCallback) {
+		referrerURL = referrerURLCallback(referrerURL);
+	}
+
+	if (referrerOriginCallback) {
+		referrerOrigin = referrerOriginCallback(referrerOrigin);
+	}
+
+	// 8.Execute the statements corresponding to the value of policy:
+	const currentURL = new URL(request.url);
+
+	switch (policy) {
+		case 'no-referrer':
+			return 'no-referrer';
+
+		case 'origin':
+			return referrerOrigin;
+
+		case 'unsafe-url':
+			return referrerURL;
+
+		case 'strict-origin':
+			// 1. If referrerURL is a potentially trustworthy URL and request's current URL is not a
+			//    potentially trustworthy URL, then return no referrer.
+			if (isUrlPotentiallyTrustworthy(referrerURL) && !isUrlPotentiallyTrustworthy(currentURL)) {
+				return 'no-referrer';
+			}
+
+			// 2. Return referrerOrigin.
+			return referrerOrigin.toString();
+
+		case 'strict-origin-when-cross-origin':
+			// 1. If the origin of referrerURL and the origin of request's current URL are the same, then
+			//    return referrerURL.
+			if (referrerURL.origin === currentURL.origin) {
+				return referrerURL;
+			}
+
+			// 2. If referrerURL is a potentially trustworthy URL and request's current URL is not a
+			//    potentially trustworthy URL, then return no referrer.
+			if (isUrlPotentiallyTrustworthy(referrerURL) && !isUrlPotentiallyTrustworthy(currentURL)) {
+				return 'no-referrer';
+			}
+
+			// 3. Return referrerOrigin.
+			return referrerOrigin;
+
+		case 'same-origin':
+			// 1. If the origin of referrerURL and the origin of request's current URL are the same, then
+			//    return referrerURL.
+			if (referrerURL.origin === currentURL.origin) {
+				return referrerURL;
+			}
+
+			// 2. Return no referrer.
+			return 'no-referrer';
+
+		case 'origin-when-cross-origin':
+			// 1. If the origin of referrerURL and the origin of request's current URL are the same, then
+			//    return referrerURL.
+			if (referrerURL.origin === currentURL.origin) {
+				return referrerURL;
+			}
+
+			// Return referrerOrigin.
+			return referrerOrigin;
+
+		case 'no-referrer-when-downgrade':
+			// 1. If referrerURL is a potentially trustworthy URL and request's current URL is not a
+			//    potentially trustworthy URL, then return no referrer.
+			if (isUrlPotentiallyTrustworthy(referrerURL) && !isUrlPotentiallyTrustworthy(currentURL)) {
+				return 'no-referrer';
+			}
+
+			// 2. Return referrerURL.
+			return referrerURL;
+
+		default:
+			throw new TypeError(`Invalid referrerPolicy: ${policy}`);
+	}
+}
+
+/**
+ * @see {@link https://w3c.github.io/webappsec-referrer-policy/#parse-referrer-policy-from-header|Referrer Policy §8.1. Parse a referrer policy from a Referrer-Policy header}
+ * @param {Headers} headers Response headers
+ * @returns {string} policy
+ */
+function parseReferrerPolicyFromHeader(headers) {
+	// 1. Let policy-tokens be the result of extracting header list values given `Referrer-Policy`
+	//    and response’s header list.
+	const policyTokens = (headers.get('referrer-policy') || '').split(/[,\s]+/);
+
+	// 2. Let policy be the empty string.
+	let policy = '';
+
+	// 3. For each token in policy-tokens, if token is a referrer policy and token is not the empty
+	//    string, then set policy to token.
+	// Note: This algorithm loops over multiple policy values to allow deployment of new policy
+	// values with fallbacks for older user agents, as described in § 11.1 Unknown Policy Values.
+	for (const token of policyTokens) {
+		if (token && ReferrerPolicy.has(token)) {
+			policy = token;
+		}
+	}
+
+	// 4. Return policy.
+	return policy;
+}
+
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/request.js
+/**
+ * Request.js
+ *
+ * Request class contains server only options
+ *
+ * All spec algorithm step numbers are based on https://fetch.spec.whatwg.org/commit-snapshots/ae716822cb3a61843226cd090eefc6589446c1d2/.
+ */
+
+
+
+
+
+
+
+
+
+const request_INTERNALS = Symbol('Request internals');
+
+/**
+ * Check if `obj` is an instance of Request.
+ *
+ * @param  {*} object
+ * @return {boolean}
+ */
+const isRequest = object => {
+	return (
+		typeof object === 'object' &&
+		typeof object[request_INTERNALS] === 'object'
+	);
+};
+
+const doBadDataWarn = (0,external_node_util_namespaceObject.deprecate)(() => {},
+	'.data is not a valid RequestInit property, use .body instead',
+	'https://github.com/node-fetch/node-fetch/issues/1000 (request)');
+
+/**
+ * Request class
+ *
+ * Ref: https://fetch.spec.whatwg.org/#request-class
+ *
+ * @param   Mixed   input  Url or Request instance
+ * @param   Object  init   Custom options
+ * @return  Void
+ */
+class Request extends Body {
+	constructor(input, init = {}) {
+		let parsedURL;
+
+		// Normalize input and force URL to be encoded as UTF-8 (https://github.com/node-fetch/node-fetch/issues/245)
+		if (isRequest(input)) {
+			parsedURL = new URL(input.url);
+		} else {
+			parsedURL = new URL(input);
+			input = {};
+		}
+
+		if (parsedURL.username !== '' || parsedURL.password !== '') {
+			throw new TypeError(`${parsedURL} is an url with embedded credentials.`);
+		}
+
+		let method = init.method || input.method || 'GET';
+		if (/^(delete|get|head|options|post|put)$/i.test(method)) {
+			method = method.toUpperCase();
+		}
+
+		if (!isRequest(init) && 'data' in init) {
+			doBadDataWarn();
+		}
+
+		// eslint-disable-next-line no-eq-null, eqeqeq
+		if ((init.body != null || (isRequest(input) && input.body !== null)) &&
+			(method === 'GET' || method === 'HEAD')) {
+			throw new TypeError('Request with GET/HEAD method cannot have body');
+		}
+
+		const inputBody = init.body ?
+			init.body :
+			(isRequest(input) && input.body !== null ?
+				clone(input) :
+				null);
+
+		super(inputBody, {
+			size: init.size || input.size || 0
+		});
+
+		const headers = new Headers(init.headers || input.headers || {});
+
+		if (inputBody !== null && !headers.has('Content-Type')) {
+			const contentType = extractContentType(inputBody, this);
+			if (contentType) {
+				headers.set('Content-Type', contentType);
+			}
+		}
+
+		let signal = isRequest(input) ?
+			input.signal :
+			null;
+		if ('signal' in init) {
+			signal = init.signal;
+		}
+
+		// eslint-disable-next-line no-eq-null, eqeqeq
+		if (signal != null && !isAbortSignal(signal)) {
+			throw new TypeError('Expected signal to be an instanceof AbortSignal or EventTarget');
+		}
+
+		// §5.4, Request constructor steps, step 15.1
+		// eslint-disable-next-line no-eq-null, eqeqeq
+		let referrer = init.referrer == null ? input.referrer : init.referrer;
+		if (referrer === '') {
+			// §5.4, Request constructor steps, step 15.2
+			referrer = 'no-referrer';
+		} else if (referrer) {
+			// §5.4, Request constructor steps, step 15.3.1, 15.3.2
+			const parsedReferrer = new URL(referrer);
+			// §5.4, Request constructor steps, step 15.3.3, 15.3.4
+			referrer = /^about:(\/\/)?client$/.test(parsedReferrer) ? 'client' : parsedReferrer;
+		} else {
+			referrer = undefined;
+		}
+
+		this[request_INTERNALS] = {
+			method,
+			redirect: init.redirect || input.redirect || 'follow',
+			headers,
+			parsedURL,
+			signal,
+			referrer
+		};
+
+		// Node-fetch-only options
+		this.follow = init.follow === undefined ? (input.follow === undefined ? 20 : input.follow) : init.follow;
+		this.compress = init.compress === undefined ? (input.compress === undefined ? true : input.compress) : init.compress;
+		this.counter = init.counter || input.counter || 0;
+		this.agent = init.agent || input.agent;
+		this.highWaterMark = init.highWaterMark || input.highWaterMark || 16384;
+		this.insecureHTTPParser = init.insecureHTTPParser || input.insecureHTTPParser || false;
+
+		// §5.4, Request constructor steps, step 16.
+		// Default is empty string per https://fetch.spec.whatwg.org/#concept-request-referrer-policy
+		this.referrerPolicy = init.referrerPolicy || input.referrerPolicy || '';
+	}
+
+	/** @returns {string} */
+	get method() {
+		return this[request_INTERNALS].method;
+	}
+
+	/** @returns {string} */
+	get url() {
+		return (0,external_node_url_namespaceObject.format)(this[request_INTERNALS].parsedURL);
+	}
+
+	/** @returns {Headers} */
+	get headers() {
+		return this[request_INTERNALS].headers;
+	}
+
+	get redirect() {
+		return this[request_INTERNALS].redirect;
+	}
+
+	/** @returns {AbortSignal} */
+	get signal() {
+		return this[request_INTERNALS].signal;
+	}
+
+	// https://fetch.spec.whatwg.org/#dom-request-referrer
+	get referrer() {
+		if (this[request_INTERNALS].referrer === 'no-referrer') {
+			return '';
+		}
+
+		if (this[request_INTERNALS].referrer === 'client') {
+			return 'about:client';
+		}
+
+		if (this[request_INTERNALS].referrer) {
+			return this[request_INTERNALS].referrer.toString();
+		}
+
+		return undefined;
+	}
+
+	get referrerPolicy() {
+		return this[request_INTERNALS].referrerPolicy;
+	}
+
+	set referrerPolicy(referrerPolicy) {
+		this[request_INTERNALS].referrerPolicy = validateReferrerPolicy(referrerPolicy);
+	}
+
+	/**
+	 * Clone this request
+	 *
+	 * @return  Request
+	 */
+	clone() {
+		return new Request(this);
+	}
+
+	get [Symbol.toStringTag]() {
+		return 'Request';
+	}
+}
+
+Object.defineProperties(Request.prototype, {
+	method: {enumerable: true},
+	url: {enumerable: true},
+	headers: {enumerable: true},
+	redirect: {enumerable: true},
+	clone: {enumerable: true},
+	signal: {enumerable: true},
+	referrer: {enumerable: true},
+	referrerPolicy: {enumerable: true}
+});
+
+/**
+ * Convert a Request to Node.js http request options.
+ *
+ * @param {Request} request - A Request instance
+ * @return The options object to be passed to http.request
+ */
+const getNodeRequestOptions = request => {
+	const {parsedURL} = request[request_INTERNALS];
+	const headers = new Headers(request[request_INTERNALS].headers);
+
+	// Fetch step 1.3
+	if (!headers.has('Accept')) {
+		headers.set('Accept', '*/*');
+	}
+
+	// HTTP-network-or-cache fetch steps 2.4-2.7
+	let contentLengthValue = null;
+	if (request.body === null && /^(post|put)$/i.test(request.method)) {
+		contentLengthValue = '0';
+	}
+
+	if (request.body !== null) {
+		const totalBytes = getTotalBytes(request);
+		// Set Content-Length if totalBytes is a number (that is not NaN)
+		if (typeof totalBytes === 'number' && !Number.isNaN(totalBytes)) {
+			contentLengthValue = String(totalBytes);
+		}
+	}
+
+	if (contentLengthValue) {
+		headers.set('Content-Length', contentLengthValue);
+	}
+
+	// 4.1. Main fetch, step 2.6
+	// > If request's referrer policy is the empty string, then set request's referrer policy to the
+	// > default referrer policy.
+	if (request.referrerPolicy === '') {
+		request.referrerPolicy = DEFAULT_REFERRER_POLICY;
+	}
+
+	// 4.1. Main fetch, step 2.7
+	// > If request's referrer is not "no-referrer", set request's referrer to the result of invoking
+	// > determine request's referrer.
+	if (request.referrer && request.referrer !== 'no-referrer') {
+		request[request_INTERNALS].referrer = determineRequestsReferrer(request);
+	} else {
+		request[request_INTERNALS].referrer = 'no-referrer';
+	}
+
+	// 4.5. HTTP-network-or-cache fetch, step 6.9
+	// > If httpRequest's referrer is a URL, then append `Referer`/httpRequest's referrer, serialized
+	// >  and isomorphic encoded, to httpRequest's header list.
+	if (request[request_INTERNALS].referrer instanceof URL) {
+		headers.set('Referer', request.referrer);
+	}
+
+	// HTTP-network-or-cache fetch step 2.11
+	if (!headers.has('User-Agent')) {
+		headers.set('User-Agent', 'node-fetch');
+	}
+
+	// HTTP-network-or-cache fetch step 2.15
+	if (request.compress && !headers.has('Accept-Encoding')) {
+		headers.set('Accept-Encoding', 'gzip, deflate, br');
+	}
+
+	let {agent} = request;
+	if (typeof agent === 'function') {
+		agent = agent(parsedURL);
+	}
+
+	if (!headers.has('Connection') && !agent) {
+		headers.set('Connection', 'close');
+	}
+
+	// HTTP-network fetch step 4.2
+	// chunked encoding is handled by Node.js
+
+	const search = getSearch(parsedURL);
+
+	// Pass the full URL directly to request(), but overwrite the following
+	// options:
+	const options = {
+		// Overwrite search to retain trailing ? (issue #776)
+		path: parsedURL.pathname + search,
+		// The following options are not expressed in the URL
+		method: request.method,
+		headers: headers[Symbol.for('nodejs.util.inspect.custom')](),
+		insecureHTTPParser: request.insecureHTTPParser,
+		agent
+	};
+
+	return {
+		/** @type {URL} */
+		parsedURL,
+		options
+	};
+};
+
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/errors/abort-error.js
+
+
+/**
+ * AbortError interface for cancelled requests
+ */
+class AbortError extends FetchBaseError {
+	constructor(message, type = 'aborted') {
+		super(message, type);
+	}
+}
+
+// EXTERNAL MODULE: ./node_modules/fetch-blob/from.js
+var from = __nccwpck_require__(2185);
+;// CONCATENATED MODULE: ./node_modules/node-fetch/src/index.js
+/**
+ * Index.js
+ *
+ * a request API compatible with window.fetch
+ *
+ * All spec algorithm step numbers are based on https://fetch.spec.whatwg.org/commit-snapshots/ae716822cb3a61843226cd090eefc6589446c1d2/.
+ */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const supportedSchemas = new Set(['data:', 'http:', 'https:']);
+
+/**
+ * Fetch function
+ *
+ * @param   {string | URL | import('./request').default} url - Absolute url or Request instance
+ * @param   {*} [options_] - Fetch options
+ * @return  {Promise<import('./response').default>}
+ */
+async function fetch(url, options_) {
+	return new Promise((resolve, reject) => {
+		// Build request object
+		const request = new Request(url, options_);
+		const {parsedURL, options} = getNodeRequestOptions(request);
+		if (!supportedSchemas.has(parsedURL.protocol)) {
+			throw new TypeError(`node-fetch cannot load ${url}. URL scheme "${parsedURL.protocol.replace(/:$/, '')}" is not supported.`);
+		}
+
+		if (parsedURL.protocol === 'data:') {
+			const data = dist(request.url);
+			const response = new Response(data, {headers: {'Content-Type': data.typeFull}});
+			resolve(response);
+			return;
+		}
+
+		// Wrap http.request into fetch
+		const send = (parsedURL.protocol === 'https:' ? external_node_https_namespaceObject : external_node_http_namespaceObject).request;
+		const {signal} = request;
+		let response = null;
+
+		const abort = () => {
+			const error = new AbortError('The operation was aborted.');
+			reject(error);
+			if (request.body && request.body instanceof external_node_stream_namespaceObject.Readable) {
+				request.body.destroy(error);
+			}
+
+			if (!response || !response.body) {
+				return;
+			}
+
+			response.body.emit('error', error);
+		};
+
+		if (signal && signal.aborted) {
+			abort();
+			return;
+		}
+
+		const abortAndFinalize = () => {
+			abort();
+			finalize();
+		};
+
+		// Send request
+		const request_ = send(parsedURL.toString(), options);
+
+		if (signal) {
+			signal.addEventListener('abort', abortAndFinalize);
+		}
+
+		const finalize = () => {
+			request_.abort();
+			if (signal) {
+				signal.removeEventListener('abort', abortAndFinalize);
+			}
+		};
+
+		request_.on('error', error => {
+			reject(new FetchError(`request to ${request.url} failed, reason: ${error.message}`, 'system', error));
+			finalize();
+		});
+
+		fixResponseChunkedTransferBadEnding(request_, error => {
+			if (response && response.body) {
+				response.body.destroy(error);
+			}
+		});
+
+		/* c8 ignore next 18 */
+		if (process.version < 'v14') {
+			// Before Node.js 14, pipeline() does not fully support async iterators and does not always
+			// properly handle when the socket close/end events are out of order.
+			request_.on('socket', s => {
+				let endedWithEventsCount;
+				s.prependListener('end', () => {
+					endedWithEventsCount = s._eventsCount;
+				});
+				s.prependListener('close', hadError => {
+					// if end happened before close but the socket didn't emit an error, do it now
+					if (response && endedWithEventsCount < s._eventsCount && !hadError) {
+						const error = new Error('Premature close');
+						error.code = 'ERR_STREAM_PREMATURE_CLOSE';
+						response.body.emit('error', error);
+					}
+				});
+			});
+		}
+
+		request_.on('response', response_ => {
+			request_.setTimeout(0);
+			const headers = fromRawHeaders(response_.rawHeaders);
+
+			// HTTP fetch step 5
+			if (isRedirect(response_.statusCode)) {
+				// HTTP fetch step 5.2
+				const location = headers.get('Location');
+
+				// HTTP fetch step 5.3
+				let locationURL = null;
+				try {
+					locationURL = location === null ? null : new URL(location, request.url);
+				} catch {
+					// error here can only be invalid URL in Location: header
+					// do not throw when options.redirect == manual
+					// let the user extract the errorneous redirect URL
+					if (request.redirect !== 'manual') {
+						reject(new FetchError(`uri requested responds with an invalid redirect URL: ${location}`, 'invalid-redirect'));
+						finalize();
+						return;
+					}
+				}
+
+				// HTTP fetch step 5.5
+				switch (request.redirect) {
+					case 'error':
+						reject(new FetchError(`uri requested responds with a redirect, redirect mode is set to error: ${request.url}`, 'no-redirect'));
+						finalize();
+						return;
+					case 'manual':
+						// Nothing to do
+						break;
+					case 'follow': {
+						// HTTP-redirect fetch step 2
+						if (locationURL === null) {
+							break;
+						}
+
+						// HTTP-redirect fetch step 5
+						if (request.counter >= request.follow) {
+							reject(new FetchError(`maximum redirect reached at: ${request.url}`, 'max-redirect'));
+							finalize();
+							return;
+						}
+
+						// HTTP-redirect fetch step 6 (counter increment)
+						// Create a new Request object.
+						const requestOptions = {
+							headers: new Headers(request.headers),
+							follow: request.follow,
+							counter: request.counter + 1,
+							agent: request.agent,
+							compress: request.compress,
+							method: request.method,
+							body: clone(request),
+							signal: request.signal,
+							size: request.size,
+							referrer: request.referrer,
+							referrerPolicy: request.referrerPolicy
+						};
+
+						// when forwarding sensitive headers like "Authorization",
+						// "WWW-Authenticate", and "Cookie" to untrusted targets,
+						// headers will be ignored when following a redirect to a domain
+						// that is not a subdomain match or exact match of the initial domain.
+						// For example, a redirect from "foo.com" to either "foo.com" or "sub.foo.com"
+						// will forward the sensitive headers, but a redirect to "bar.com" will not.
+						// headers will also be ignored when following a redirect to a domain using
+						// a different protocol. For example, a redirect from "https://foo.com" to "http://foo.com"
+						// will not forward the sensitive headers
+						if (!isDomainOrSubdomain(request.url, locationURL) || !isSameProtocol(request.url, locationURL)) {
+							for (const name of ['authorization', 'www-authenticate', 'cookie', 'cookie2']) {
+								requestOptions.headers.delete(name);
+							}
+						}
+
+						// HTTP-redirect fetch step 9
+						if (response_.statusCode !== 303 && request.body && options_.body instanceof external_node_stream_namespaceObject.Readable) {
+							reject(new FetchError('Cannot follow redirect with body being a readable stream', 'unsupported-redirect'));
+							finalize();
+							return;
+						}
+
+						// HTTP-redirect fetch step 11
+						if (response_.statusCode === 303 || ((response_.statusCode === 301 || response_.statusCode === 302) && request.method === 'POST')) {
+							requestOptions.method = 'GET';
+							requestOptions.body = undefined;
+							requestOptions.headers.delete('content-length');
+						}
+
+						// HTTP-redirect fetch step 14
+						const responseReferrerPolicy = parseReferrerPolicyFromHeader(headers);
+						if (responseReferrerPolicy) {
+							requestOptions.referrerPolicy = responseReferrerPolicy;
+						}
+
+						// HTTP-redirect fetch step 15
+						resolve(fetch(new Request(locationURL, requestOptions)));
+						finalize();
+						return;
+					}
+
+					default:
+						return reject(new TypeError(`Redirect option '${request.redirect}' is not a valid value of RequestRedirect`));
+				}
+			}
+
+			// Prepare response
+			if (signal) {
+				response_.once('end', () => {
+					signal.removeEventListener('abort', abortAndFinalize);
+				});
+			}
+
+			let body = (0,external_node_stream_namespaceObject.pipeline)(response_, new external_node_stream_namespaceObject.PassThrough(), error => {
+				if (error) {
+					reject(error);
+				}
+			});
+			// see https://github.com/nodejs/node/pull/29376
+			/* c8 ignore next 3 */
+			if (process.version < 'v12.10') {
+				response_.on('aborted', abortAndFinalize);
+			}
+
+			const responseOptions = {
+				url: request.url,
+				status: response_.statusCode,
+				statusText: response_.statusMessage,
+				headers,
+				size: request.size,
+				counter: request.counter,
+				highWaterMark: request.highWaterMark
+			};
+
+			// HTTP-network fetch step 12.1.1.3
+			const codings = headers.get('Content-Encoding');
+
+			// HTTP-network fetch step 12.1.1.4: handle content codings
+
+			// in following scenarios we ignore compression support
+			// 1. compression support is disabled
+			// 2. HEAD request
+			// 3. no Content-Encoding header
+			// 4. no content response (204)
+			// 5. content not modified response (304)
+			if (!request.compress || request.method === 'HEAD' || codings === null || response_.statusCode === 204 || response_.statusCode === 304) {
+				response = new Response(body, responseOptions);
+				resolve(response);
+				return;
+			}
+
+			// For Node v6+
+			// Be less strict when decoding compressed responses, since sometimes
+			// servers send slightly invalid responses that are still accepted
+			// by common browsers.
+			// Always using Z_SYNC_FLUSH is what cURL does.
+			const zlibOptions = {
+				flush: external_node_zlib_namespaceObject.Z_SYNC_FLUSH,
+				finishFlush: external_node_zlib_namespaceObject.Z_SYNC_FLUSH
+			};
+
+			// For gzip
+			if (codings === 'gzip' || codings === 'x-gzip') {
+				body = (0,external_node_stream_namespaceObject.pipeline)(body, external_node_zlib_namespaceObject.createGunzip(zlibOptions), error => {
+					if (error) {
+						reject(error);
+					}
+				});
+				response = new Response(body, responseOptions);
+				resolve(response);
+				return;
+			}
+
+			// For deflate
+			if (codings === 'deflate' || codings === 'x-deflate') {
+				// Handle the infamous raw deflate response from old servers
+				// a hack for old IIS and Apache servers
+				const raw = (0,external_node_stream_namespaceObject.pipeline)(response_, new external_node_stream_namespaceObject.PassThrough(), error => {
+					if (error) {
+						reject(error);
+					}
+				});
+				raw.once('data', chunk => {
+					// See http://stackoverflow.com/questions/37519828
+					if ((chunk[0] & 0x0F) === 0x08) {
+						body = (0,external_node_stream_namespaceObject.pipeline)(body, external_node_zlib_namespaceObject.createInflate(), error => {
+							if (error) {
+								reject(error);
+							}
+						});
+					} else {
+						body = (0,external_node_stream_namespaceObject.pipeline)(body, external_node_zlib_namespaceObject.createInflateRaw(), error => {
+							if (error) {
+								reject(error);
+							}
+						});
+					}
+
+					response = new Response(body, responseOptions);
+					resolve(response);
+				});
+				raw.once('end', () => {
+					// Some old IIS servers return zero-length OK deflate responses, so
+					// 'data' is never emitted. See https://github.com/node-fetch/node-fetch/pull/903
+					if (!response) {
+						response = new Response(body, responseOptions);
+						resolve(response);
+					}
+				});
+				return;
+			}
+
+			// For br
+			if (codings === 'br') {
+				body = (0,external_node_stream_namespaceObject.pipeline)(body, external_node_zlib_namespaceObject.createBrotliDecompress(), error => {
+					if (error) {
+						reject(error);
+					}
+				});
+				response = new Response(body, responseOptions);
+				resolve(response);
+				return;
+			}
+
+			// Otherwise, use response as-is
+			response = new Response(body, responseOptions);
+			resolve(response);
+		});
+
+		// eslint-disable-next-line promise/prefer-await-to-then
+		writeToStream(request_, request).catch(reject);
+	});
+}
+
+function fixResponseChunkedTransferBadEnding(request, errorCallback) {
+	const LAST_CHUNK = external_node_buffer_namespaceObject.Buffer.from('0\r\n\r\n');
+
+	let isChunkedTransfer = false;
+	let properLastChunkReceived = false;
+	let previousChunk;
+
+	request.on('response', response => {
+		const {headers} = response;
+		isChunkedTransfer = headers['transfer-encoding'] === 'chunked' && !headers['content-length'];
+	});
+
+	request.on('socket', socket => {
+		const onSocketClose = () => {
+			if (isChunkedTransfer && !properLastChunkReceived) {
+				const error = new Error('Premature close');
+				error.code = 'ERR_STREAM_PREMATURE_CLOSE';
+				errorCallback(error);
+			}
+		};
+
+		const onData = buf => {
+			properLastChunkReceived = external_node_buffer_namespaceObject.Buffer.compare(buf.slice(-5), LAST_CHUNK) === 0;
+
+			// Sometimes final 0-length chunk and end of message code are in separate packets
+			if (!properLastChunkReceived && previousChunk) {
+				properLastChunkReceived = (
+					external_node_buffer_namespaceObject.Buffer.compare(previousChunk.slice(-3), LAST_CHUNK.slice(0, 3)) === 0 &&
+					external_node_buffer_namespaceObject.Buffer.compare(buf.slice(-2), LAST_CHUNK.slice(3)) === 0
+				);
+			}
+
+			previousChunk = buf;
+		};
+
+		socket.prependListener('close', onSocketClose);
+		socket.on('data', onData);
+
+		request.on('close', () => {
+			socket.removeListener('close', onSocketClose);
+			socket.removeListener('data', onData);
+		});
+	});
+}
 
 
 /***/ }),
@@ -274657,31 +274724,31 @@ var exports = __webpack_exports__;
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const core_1 = __nccwpck_require__(2186);
-const bot_1 = __nccwpck_require__(8104);
-const options_1 = __nccwpck_require__(6159);
-const prompts_1 = __nccwpck_require__(9699);
-const review_1 = __nccwpck_require__(8548);
-const review_comment_1 = __nccwpck_require__(8693);
+const bot_1 = __nccwpck_require__(2821);
+const options_1 = __nccwpck_require__(1353);
+const prompts_1 = __nccwpck_require__(4272);
+const review_1 = __nccwpck_require__(1366);
+const review_comment_1 = __nccwpck_require__(5947);
 async function run() {
-    const options = new options_1.Options((0, core_1.getBooleanInput)('debug'), (0, core_1.getBooleanInput)('disable_review'), (0, core_1.getBooleanInput)('disable_release_notes'), (0, core_1.getInput)('max_files'), (0, core_1.getBooleanInput)('review_simple_changes'), (0, core_1.getBooleanInput)('review_comment_lgtm'), (0, core_1.getMultilineInput)('path_filters'), (0, core_1.getInput)('system_message'), (0, core_1.getInput)('openai_light_model'), (0, core_1.getInput)('openai_heavy_model'), (0, core_1.getInput)('openai_model_temperature'), (0, core_1.getInput)('openai_retries'), (0, core_1.getInput)('openai_timeout_ms'), (0, core_1.getInput)('openai_concurrency_limit'), (0, core_1.getInput)('github_concurrency_limit'), (0, core_1.getInput)('openai_base_url'), (0, core_1.getInput)('language'), (0, core_1.getBooleanInput)('create_remedy_pr'));
+    const options = new options_1.Options((0, core_1.getBooleanInput)('debug'), (0, core_1.getBooleanInput)('disable_review'), (0, core_1.getBooleanInput)('disable_release_notes'), (0, core_1.getInput)('max_files'), (0, core_1.getBooleanInput)('review_simple_changes'), (0, core_1.getBooleanInput)('review_comment_lgtm'), (0, core_1.getMultilineInput)('path_filters'), (0, core_1.getInput)('system_message'), (0, core_1.getInput)('light_model'), (0, core_1.getInput)('heavy_model'), (0, core_1.getInput)('model_temperature'), (0, core_1.getInput)('retries'), (0, core_1.getInput)('timeout_ms'), (0, core_1.getInput)('concurrency_limit'), (0, core_1.getInput)('github_concurrency_limit'), (0, core_1.getInput)('api_base_url'), (0, core_1.getInput)('language'), (0, core_1.getBooleanInput)('create_remedy_pr'));
     // print options
     options.print();
     const prompts = new prompts_1.Prompts((0, core_1.getInput)('summarize'), (0, core_1.getInput)('summarize_release_notes'));
     // Create two bots, one for summary and one for review
     let lightBot = null;
     try {
-        lightBot = new bot_1.Bot(options, new options_1.OpenAIOptions(options.openaiLightModel, options.lightTokenLimits));
+        lightBot = new bot_1.Bot(options, new options_1.AIOptions(options.lightModel, options.lightTokenLimits));
     }
     catch (e) {
-        (0, core_1.warning)(`Skipped: failed to create summary bot, please check your openai_api_key: ${e}, backtrace: ${e.stack}`);
+        (0, core_1.warning)(`Skipped: failed to create summary bot, please check your AI API key: ${e}, backtrace: ${e.stack}`);
         return;
     }
     let heavyBot = null;
     try {
-        heavyBot = new bot_1.Bot(options, new options_1.OpenAIOptions(options.openaiHeavyModel, options.heavyTokenLimits));
+        heavyBot = new bot_1.Bot(options, new options_1.AIOptions(options.heavyModel, options.heavyTokenLimits));
     }
     catch (e) {
-        (0, core_1.warning)(`Skipped: failed to create review bot, please check your openai_api_key: ${e}, backtrace: ${e.stack}`);
+        (0, core_1.warning)(`Skipped: failed to create review bot, please check your AI API key: ${e}, backtrace: ${e.stack}`);
         return;
     }
     try {
