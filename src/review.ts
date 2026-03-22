@@ -1396,11 +1396,24 @@ const runCIFeedback = async (
 
       // Try basic syntax check if no lint was run
       if (feedback === '' && (ext === 'ts' || ext === 'js')) {
+        const fs = require('fs')
         try {
-          execSync(`node --check ${tempFile}`, {stdio: 'pipe'})
-          feedback += '✅ Syntax check passed. '
+          if (ext === 'ts') {
+            if (fs.existsSync('node_modules/typescript') || fs.existsSync('node_modules/.bin/tsc')) {
+              execSync(`npx tsc ${tempFile} --noEmit --esModuleInterop --skipLibCheck`, {
+                stdio: 'pipe'
+              })
+              feedback += '✅ TS check passed. '
+            } else {
+              feedback += '⚠️ TS check skipped (no tsc). '
+            }
+          } else {
+            execSync(`node --check ${tempFile}`, {stdio: 'pipe'})
+            feedback += '✅ Syntax check passed. '
+          }
         } catch (e: any) {
-          feedback += `❌ Syntax error: ${e.message} `
+          const errorMsg = e.stdout?.toString().slice(0, 150) || e.message
+          feedback += `❌ Syntax error: ${errorMsg} `
         }
       }
 

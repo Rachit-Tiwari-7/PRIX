@@ -1,7 +1,6 @@
 # Node dependencies
 node_modules/
-dist/
-lib/
+
 *.log
 
 # Environment variables

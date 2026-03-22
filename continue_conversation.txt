@@ -1,0 +1,27 @@
+# AI Audit Agent: Project Summary & Handover
+
+## 🚀 Current Status
+The **AI Audit Agent** is fully implemented, built, and tested. It is now acting as a specialized "Audit" persona, looking for edge cases, null pointers, and boundary conditions using **Groq (Llama 3.3)**.
+
+## 🛠 Features Implemented
+1. **Audit Persona**: Custom prompts to force the AI to look for "junior developer" mistakes and rare edge cases.
+2. **Groq Integration**: High-speed, high-context reviews using Groq's API.
+3. **Internal Verification (Fix-it-Loop)**: The agent now attempts to lint and syntax-check suggestions locally before posting them.
+4. **Remedy PRs**: If suggestions pass verification, the bot automatically opens a separate "Remedy PR" against the user's branch.
+5. **Node 24 Support**: Updated to CommonJS to avoid ESM scope errors on modern GitHub runners.
+
+## 🚧 Next Steps (To fix the TS Syntax Check Error)
+We just identified that `node --check` fails on `.ts` files because Node doesn't recognize the extension.
+- **The Fix**: I have updated `src/review.ts` to use `tsc --noEmit` if TypeScript is installed, or skip it gracefully if not.
+- **Action Required**: 
+    1. Push the latest `dist/` folder (the one I just built).
+    2. In your "Project" repo (`PRIX`), make sure to run `npm install typescript` so the bot has the tool it needs to verify your `.ts` files.
+
+## 📦 Build & Deployment Reminder
+To keep the bot working, always ensure these two files are in your `dist/` folder when pushing:
+1. `web-tree-sitter.wasm`
+2. `tiktoken_bg.wasm`
+(The current build command handles this automatically).
+
+## 💡 How to keep going in a new chat:
+"I have been building an AI PR Audit Agent. We just moved to CommonJS/Node 24 and fixed a bug where `.ts` syntax checking was failing because Node didn't recognize the extension. The agent is now successfully talking to Groq and finding null pointers in my test PR. Please help me finalize the 'Remedy PR' flow to ensure the automated PRs are landing perfectly."
